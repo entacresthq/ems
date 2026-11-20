@@ -25,22 +25,22 @@ const COLOURS = [
   {
     name: 'Ink',
     token: 'ink',
-    hex: '#15201B',
-    use: 'Text, field-app primary buttons, focus ring',
+    hex: '#0A1930',
+    use: 'Text, sidebar, field-app primary buttons, focus ring',
     fg: 'text-white',
   },
   {
     name: 'Paper',
     token: 'paper',
-    hex: '#F6F4EE',
+    hex: '#F5F7FB',
     use: 'Back-office background (field app uses white)',
     fg: 'text-ink',
   },
   {
     name: 'Ledger',
     token: 'ledger',
-    hex: '#0B6B47',
-    use: 'Primary action, money in, collected',
+    hex: '#00256D',
+    use: 'Primary action, money in, collected (logo navy)',
     fg: 'text-white',
   },
   {

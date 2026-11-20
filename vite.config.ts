@@ -24,7 +24,7 @@ export default defineConfig({
         scope: '/field/',
         display: 'standalone',
         orientation: 'portrait',
-        theme_color: '#15201B',
+        theme_color: '#0A1930',
         background_color: '#FFFFFF',
       },
       workbox: {

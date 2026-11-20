@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { cn } from '@/lib/cn'
 
-const NAVY = '#0A2A6B'
+const NAVY = '#00256D'
 
 /**
  * The Entacrest mark, traced from the brand logo. Keep in step with
@@ -16,8 +16,8 @@ export function LogoMark({ className, onDark = false }: { className?: string; on
     <svg viewBox="0 0 710 714" className={cn('size-8 shrink-0', className)} aria-hidden>
       <defs>
         <linearGradient id={ochre} x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#F7924B" />
-          <stop offset="1" stopColor="#FAD62C" />
+          <stop offset="0" stopColor="#FE9C47" />
+          <stop offset="1" stopColor="#FAD12C" />
         </linearGradient>
         <clipPath id={disc}>
           <circle cx="355" cy="357" r="345" />

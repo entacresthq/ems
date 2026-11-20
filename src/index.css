@@ -9,21 +9,27 @@
   --color-white: #ffffff;
   --color-transparent: transparent;
 
-  /* Ink — text, primary field buttons, focus */
-  --color-ink: #15201b;
-  --color-ink-2: #3b4842; /* secondary text */
-  --color-ink-3: #5c6863; /* muted text, still AA on paper */
-  --color-ink-tint: #ebe8e0; /* hover rows, subtle fills */
+  /* Colours follow the Entacrest logo: navy #00256D, accent #FE9C47 → #FAD12C. */
+
+  /* Ink — text, the sidebar, primary field buttons, focus (deep navy) */
+  --color-ink: #0a1930;
+  --color-ink-2: #3a4659; /* secondary text */
+  --color-ink-3: #58637a; /* muted text, still AA on paper */
+  --color-ink-tint: #e8ecf4; /* hover rows, subtle fills */
 
   /* Paper — backgrounds */
-  --color-paper: #f6f4ee;
+  --color-paper: #f5f7fb;
   --color-surface: #ffffff;
 
-  /* Ledger — primary action, money in, collected */
-  --color-ledger: #0b6b47;
-  --color-ledger-strong: #08543a;
-  --color-ledger-tint: #e2f1e9;
-  --color-ledger-bright: #2fb57f; /* on Ink only: active nav, online dot */
+  /* Ledger — primary action, money in, collected (logo navy) */
+  --color-ledger: #00256d;
+  --color-ledger-strong: #001a4f;
+  --color-ledger-tint: #e3e9f6;
+  --color-ledger-bright: #fad12c; /* on Ink only: active nav, online dot (logo yellow) */
+
+  /* Flare — the logo's accent, for highlights only, never for text on light backgrounds */
+  --color-flare: #fe9c47;
+  --color-flare-bright: #fad12c;
 
   /* Ochre — pending, arrears, awaiting approval, pending sync */
   --color-ochre: #9a5300;
@@ -35,8 +41,8 @@
   --color-brick-tint: #fbe7e5;
 
   /* Rule — borders and dividers */
-  --color-rule: #d5d1c6;
-  --color-rule-strong: #8a8576; /* input and control borders: 3:1 on white */
+  --color-rule: #d3d9e4;
+  --color-rule-strong: #7c8698; /* input and control borders: 3:1 on white */
 
   --font-*: initial;
   --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
