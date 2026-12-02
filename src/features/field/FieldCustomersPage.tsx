@@ -5,6 +5,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/states'
 import { Alert } from '@/components/ui/Alert'
 import { ButtonLink } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { CustomerLinkPanel } from '@/features/portal/CustomerLinkPanel'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { formatDate, formatTime } from '@/lib/dates'
 import { formatNaira } from '@/lib/money'
@@ -205,6 +206,10 @@ export function FieldCustomerDetailPage() {
           Collect from {c.firstName}
         </ButtonLink>
       )}
+
+      <div className="mt-6">
+        <CustomerLinkPanel customer={c} />
+      </div>
     </>
   )
 }

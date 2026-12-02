@@ -1,0 +1,136 @@
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Copy, MessageSquare, RotateCcw } from 'lucide-react'
+import { isApiError } from '@/api/client'
+import { customerLinkApi } from '@/api/portal'
+import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Panel } from '@/components/ui/display'
+import { useToast } from '@/components/ui/Toast'
+import { useCurrentUser } from '@/features/auth/AuthProvider'
+import { config } from '@/config'
+import { hasPermission } from '@/lib/permissions'
+import { formatPhone } from '@/lib/phone'
+import type { Customer } from '@/types'
+
+const linkKey = (id: string) => ['customers', 'portal-link', id] as const
+
+/**
+ * The customer's private link: they open it, enter the last 4 digits of their phone
+ * number, and see their savings, thrift, loans and transactions. Read-only for them.
+ */
+export function CustomerLinkPanel({ customer }: { customer: Customer }) {
+  const user = useCurrentUser()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const [busy, setBusy] = useState<'send' | null>(null)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const link = useQuery({
+    queryKey: linkKey(customer.id),
+    queryFn: () => customerLinkApi.get(customer.id),
+    // The demo has no server to keep links on.
+    enabled: !config.useMocks && customer.status !== 'pending_approval',
+  })
+  if (config.useMocks || customer.status === 'pending_approval') return null
+
+  const copy = async () => {
+    if (!link.data) return
+    try {
+      await navigator.clipboard.writeText(link.data.url)
+      toast({
+        title: 'Link copied',
+        description: 'Paste it into WhatsApp or a message to the customer.',
+      })
+    } catch {
+      toast({ title: 'Couldn’t copy', description: 'Select the link and copy it yourself.' })
+    }
+  }
+
+  const send = async () => {
+    setBusy('send')
+    try {
+      const res = await customerLinkApi.send(customer.id)
+      toast({
+        title: res.smsStatus === 'failed' ? 'The text didn’t go' : 'Link sent',
+        description:
+          res.smsStatus === 'failed'
+            ? 'Copy the link and share it another way.'
+            : `Texted to ${formatPhone(customer.phone)}.`,
+      })
+    } catch (e) {
+      toast({ title: 'The text didn’t go', description: isApiError(e) ? e.message : undefined })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Panel title="Customer link">
+      <div className="flex flex-col gap-3 text-sm">
+        <p className="text-ink-2">
+          {customer.firstName} can see their savings, thrift, loans and transactions with this link,
+          after entering the last 4 digits of their phone number.
+        </p>
+        {link.isPending ? (
+          <p className="text-ink-3">Loading…</p>
+        ) : link.isError ? (
+          <p className="text-brick">Couldn’t load the link.</p>
+        ) : (
+          <code className="bg-paper border-rule block rounded border px-3 py-2 font-mono text-xs break-all select-all">
+            {link.data.url}
+          </code>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            icon={<Copy className="size-4" aria-hidden />}
+            onClick={() => void copy()}
+            disabled={!link.data}
+          >
+            Copy
+          </Button>
+          <Button
+            size="sm"
+            icon={<MessageSquare className="size-4" aria-hidden />}
+            onClick={() => void send()}
+            loading={busy === 'send'}
+            disabled={!link.data}
+          >
+            Send by SMS
+          </Button>
+          {hasPermission(user, 'customers.edit') && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<RotateCcw className="size-4" aria-hidden />}
+              onClick={() => setConfirmReset(true)}
+              disabled={!link.data}
+            >
+              Reset
+            </Button>
+          )}
+        </div>
+      </div>
+      <ConfirmDialog
+        open={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        title="Reset the customer’s link?"
+        confirmLabel="Reset link"
+        tone="danger"
+        onConfirm={async () => {
+          const res = await customerLinkApi.reset(customer.id)
+          queryClient.setQueryData(linkKey(customer.id), res)
+          toast({
+            title: 'Link reset',
+            description: 'The old link no longer works. Send the customer the new one.',
+          })
+        }}
+      >
+        <p className="text-sm">
+          The link {customer.firstName} has now stops working at once. Do this if the link was
+          shared with someone it shouldn’t have been. Then send them the new link.
+        </p>
+      </ConfirmDialog>
+    </Panel>
+  )
+}

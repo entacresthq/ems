@@ -18,6 +18,7 @@ import { Suspense } from 'react'
 import { LoadingState } from '@/components/states'
 import { BackOfficeShell } from '@/layouts/BackOfficeShell'
 import { SignupScreen } from '@/features/subscription/SignupScreen'
+import { CustomerPortalPage } from '@/features/portal/CustomerPortalPage'
 import { PaymentReturnPage } from '@/features/subscription/SubscriptionScreens'
 import {
   UiKitPage,
@@ -71,6 +72,8 @@ export const routes: RouteObject[] = [
       },
       // Reachable signed in or out: the link comes from an email.
       { path: '/reset-password/confirm', element: <ResetPasswordConfirmPage /> },
+      // A customer's private link to their own accounts (no staff sign-in).
+      { path: '/c/:token', element: <CustomerPortalPage /> },
       {
         element: <RequireAuth />,
         children: [
