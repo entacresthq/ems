@@ -98,6 +98,7 @@ export function StaffPage() {
               variant="primary"
               icon={<Plus className="size-4" aria-hidden />}
               onClick={() => setAdding(true)}
+              data-tour="staff-add"
             >
               Add staff member
             </Button>

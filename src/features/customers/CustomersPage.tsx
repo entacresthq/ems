@@ -105,6 +105,7 @@ export function CustomersPage() {
               to="/customers/new"
               variant="primary"
               icon={<Plus className="size-4" aria-hidden />}
+              data-tour="customers-new"
             >
               Add customer
             </ButtonLink>

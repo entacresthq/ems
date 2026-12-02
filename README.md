@@ -207,6 +207,14 @@ Loan arithmetic lives in `src/lib/loans.ts` and is shared by the application for
 - **Staff:** new staff get a readable temporary password, shown once, and must change it at first sign-in. Suspend, reactivate, deactivate (only once an officer has no customers) and reset password. Officers' customers can be moved in bulk.
 - **Audit log:** every sign-in and change is recorded with who, when, IP address and device. It is read-only and exportable.
 
+## Setup guide
+
+New businesses get a "Get EMS ready" checklist on the dashboard (`src/features/guide/`). It lists 11 steps in a safe order: business details, working days, limits, account numbers, SMS, branches, roles, staff, thrift plans, loan products and the first customer. Each person sees only the steps their permissions allow.
+
+- **Show me** opens the right page with `?guide=<step>`. A coach card lists what to do and outlines the button or section to use, marked with `data-tour="..."`. Settings sections open from `?section=`.
+- Staff, thrift plans, loan products and the first customer tick themselves off from real data. Settings come with defaults, so the MD ticks those off with **Mark as checked**. Those ticks are kept in the browser, per business.
+- **Hide guide** removes the checklist from the dashboard. Settings › **Setup guide** brings it back.
+
 ## API endpoints the backend must provide
 
 All under `VITE_API_BASE_URL`. The JSON is snake_case, money is decimal strings, lists are DRF-paginated, and errors use DRF's shape.

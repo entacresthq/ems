@@ -8,6 +8,7 @@ import { ErrorState, LoadingState } from '@/components/states'
 import { Money, Panel, ProgressBar } from '@/components/ui/display'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { useCurrentUser } from '@/features/auth/AuthProvider'
+import { SetupGuide } from '@/features/guide/SetupGuide'
 import { useBranchScope } from '@/features/organisation/BranchScope'
 import { cn } from '@/lib/cn'
 import { formatDateTime, formatLongDate, lagosParts } from '@/lib/dates'
@@ -45,6 +46,7 @@ export function DashboardPage() {
         title={`${greeting()}, ${user.firstName}`}
         description={`${formatLongDate(new Date())} · ${ROLE_LABELS[user.role]}${canSwitch || user.branchName ? ` · ${scopeName}` : ''}`}
       />
+      <SetupGuide />
       {query.isPending ? (
         <LoadingState label="Adding up today’s figures…" />
       ) : query.isError ? (

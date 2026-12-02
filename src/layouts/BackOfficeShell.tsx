@@ -15,6 +15,7 @@ import { cn } from '@/lib/cn'
 import { hasPermission } from '@/lib/permissions'
 import { ROLE_LABELS } from '@/types'
 import { BACK_OFFICE_NAV, DESIGN_SYSTEM_ITEM } from './navigation'
+import { GuideCoach } from '@/features/guide/GuideCoach'
 import { DemoBadge, DemoBanner } from '@/features/setup/DemoBanner'
 import { useSystemStatus } from '@/features/setup/useSystemStatus'
 import { SubscriptionBanner } from '@/features/subscription/SubscriptionBanner'
@@ -91,6 +92,7 @@ function ShellFrame() {
         >
           <Outlet />
         </main>
+        <GuideCoach />
       </div>
 
       <Dialog

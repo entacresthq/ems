@@ -85,6 +85,7 @@ export function ThriftPlansPage() {
               variant="primary"
               icon={<Plus className="size-4" aria-hidden />}
               onClick={() => setEditing('new')}
+              data-tour="thrift-new"
             >
               New plan
             </Button>

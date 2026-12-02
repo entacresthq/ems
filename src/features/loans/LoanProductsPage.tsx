@@ -101,6 +101,7 @@ export function LoanProductsPage() {
               variant="primary"
               icon={<Plus className="size-4" aria-hidden />}
               onClick={() => setEditing('new')}
+              data-tour="loan-products-new"
             >
               New product
             </Button>

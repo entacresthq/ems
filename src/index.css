@@ -147,3 +147,21 @@
     margin: 12mm;
   }
 }
+
+/* Setup guide: what the coach is pointing at. */
+[data-tour-active] {
+  outline: 3px solid var(--color-flare);
+  outline-offset: 4px;
+  animation: tour-pulse 1.6s ease-in-out 3;
+}
+@keyframes tour-pulse {
+  50% {
+    outline-color: var(--color-flare-bright);
+    outline-offset: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-tour-active] {
+    animation: none;
+  }
+}

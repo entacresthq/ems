@@ -62,6 +62,7 @@ export function BranchesPage() {
             variant="primary"
             icon={<Plus className="size-4" aria-hidden />}
             onClick={() => setEditing('new')}
+            data-tour="branches-add"
           >
             Add branch
           </Button>

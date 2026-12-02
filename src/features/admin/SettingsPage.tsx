@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { adminKeys, settingsApi } from '@/api/admin'
@@ -13,6 +14,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Tabs } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
 import { useCurrentUser } from '@/features/auth/AuthProvider'
+import { useSetupGuide } from '@/features/guide/useSetupGuide'
 import {
   accountNumberLength,
   MAX_ACCOUNT_NUMBER_LENGTH,
@@ -44,7 +46,9 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 
 export function SettingsPage() {
   const user = useCurrentUser()
-  const [tab, setTab] = useState<Tab>('business')
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const guide = useSetupGuide()
   const query = useQuery({ queryKey: adminKeys.settings, queryFn: settingsApi.get })
   const tabs: { value: Tab; label: string }[] = [
     { value: 'business', label: 'Business details' },
@@ -58,6 +62,17 @@ export function SettingsPage() {
       ? [{ value: 'roles' as const, label: 'What each role allows' }]
       : []),
   ]
+  // The section is in the address so the setup guide can open the right one.
+  const asked = params.get('section')
+  const tab: Tab = tabs.find((t) => t.value === asked)?.value ?? 'business'
+  const setTab = (next: Tab) =>
+    setParams(
+      (p) => {
+        p.set('section', next)
+        return p
+      },
+      { replace: true },
+    )
   return (
     <>
       <PageHeader
@@ -66,6 +81,19 @@ export function SettingsPage() {
           query.data?.updatedByName
             ? `Last changed by ${query.data.updatedByName} on ${formatDateTime(query.data.updatedAt)}. Every change is recorded in the audit log.`
             : 'Every change is recorded in the audit log.'
+        }
+        actions={
+          guide.total > 0 && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                guide.setHidden(false)
+                void navigate('/')
+              }}
+            >
+              Setup guide
+            </Button>
+          )
         }
       />
       <div className="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start">
@@ -78,7 +106,7 @@ export function SettingsPage() {
             orientation="vertical"
           />
         </nav>
-        <div className="max-w-4xl min-w-0">
+        <div className="max-w-4xl min-w-0" data-tour="settings-section">
           {query.isPending ? (
             <LoadingState />
           ) : query.isError ? (
