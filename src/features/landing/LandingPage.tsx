@@ -16,11 +16,12 @@ import {
   WifiOff,
   type LucideIcon,
 } from 'lucide-react'
-import { signupApi, type Plan } from '@/api/subscription'
+import { signupApi } from '@/api/subscription'
 import { Logo } from '@/components/ui/Logo'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { cn } from '@/lib/cn'
 import { formatNaira } from '@/lib/money'
+import { branchText, CUSTOM_PLAN_URL, peopleText } from '@/features/subscription/planText'
 
 /**
  * What visitors see at the bare address before signing in: what EMS does, the plans
@@ -335,11 +336,6 @@ function HowItWorks() {
   )
 }
 
-function limitText(plan: Plan) {
-  if (plan.maxBranches === null) return 'Unlimited branches'
-  return plan.maxBranches === 1 ? '1 branch' : `Up to ${plan.maxBranches} branches`
-}
-
 function Pricing() {
   const offer = useQuery({ queryKey: ['signup', 'offer'], queryFn: signupApi.offer, retry: 1 })
   // Pricing is a bonus on this page: if it can't load, the rest still makes sense.
@@ -354,9 +350,9 @@ function Pricing() {
           ? `Every plan starts with a ${offer.data.trialDays}-day free trial. Pay monthly, or for several months at once, with card, bank transfer or USSD.`
           : 'Every plan starts with a free trial.'}
       </p>
-      <div className="mt-10 grid gap-5 md:grid-cols-3">
+      <div className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
         {offer.isPending
-          ? [0, 1, 2].map((i) => (
+          ? [0, 1, 2, 3].map((i) => (
               <div
                 key={i}
                 className="border-rule bg-surface h-80 animate-pulse rounded-lg border"
@@ -386,12 +382,7 @@ function Pricing() {
                   <span className="text-ink-2"> a month</span>
                 </p>
                 <p className="text-ink-2 mt-1 text-sm">
-                  {limitText(plan)}
-                  {plan.maxStaff === undefined
-                    ? ''
-                    : plan.maxStaff === null
-                      ? ' · unlimited staff'
-                      : ` · up to ${plan.maxStaff} staff`}
+                  {[branchText(plan), peopleText(plan)].filter(Boolean).join(' · ')}
                 </p>
                 <ul className="mt-5 flex flex-1 flex-col gap-2 text-sm">
                   {plan.features.map((f) => (
@@ -409,6 +400,37 @@ function Pricing() {
                 </Link>
               </div>
             ))}
+        {!offer.isPending && (
+          <div className="border-rule bg-surface flex flex-col rounded-lg border border-dashed p-6">
+            <h3 className="text-lg font-semibold">Custom</h3>
+            <p className="text-ink-2 mt-1 text-sm">
+              For businesses that need more than our plans allow.
+            </p>
+            <p className="mt-5">
+              <span className="text-3xl font-semibold">Let’s talk</span>
+            </p>
+            <ul className="mt-5 flex flex-1 flex-col gap-2 text-sm">
+              {[
+                'Branches, staff and customers set to fit you',
+                'A price agreed with you',
+                'Everything in Enterprise',
+              ].map((f) => (
+                <li key={f} className="flex gap-2">
+                  <Check className="text-ledger mt-0.5 size-4 shrink-0" aria-hidden />
+                  {f}
+                </li>
+              ))}
+            </ul>
+            <a
+              href={CUSTOM_PLAN_URL}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(secondary, 'mt-6 w-full')}
+            >
+              Chat with us on WhatsApp
+            </a>
+          </div>
+        )}
       </div>
     </section>
   )

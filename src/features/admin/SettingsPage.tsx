@@ -433,8 +433,8 @@ function LoanEligibilityForm({ s }: { s: BusinessSettings }) {
       <p className="text-ink-2 mb-4 text-sm">
         Decides who qualifies for a loan and the most they can borrow, on top of each product’s own
         amounts, tenors and guarantor rule. Staff see the result on the customer’s page and while
-        applying, and it is recorded on every application for the approver. A BVN, next of kin and
-        no other open loan are always required.
+        applying, and it is recorded on every application for the approver. No other open loan is
+        always required.
       </p>
       {formError && (
         <Alert tone="danger" className="mb-4">
@@ -467,6 +467,25 @@ function LoanEligibilityForm({ s }: { s: BusinessSettings }) {
             <option value="block">Refuse it</option>
           </Select>
         </div>
+
+        <fieldset className="border-rule rounded border p-4">
+          <legend className="px-1 text-sm font-semibold">Customer records needed to apply</legend>
+          <p className="text-ink-2 mb-3 text-sm">
+            Applications are refused without these, even when the policy above is off.
+          </p>
+          <div className="flex flex-wrap gap-6">
+            <Checkbox
+              label="BVN on record"
+              checked={p.requireBvn !== false}
+              onChange={(e) => set({ requireBvn: e.target.checked })}
+            />
+            <Checkbox
+              label="Next of kin on record"
+              checked={p.requireNextOfKin !== false}
+              onChange={(e) => set({ requireNextOfKin: e.target.checked })}
+            />
+          </div>
+        </fieldset>
 
         <fieldset className="border-rule rounded border p-4" disabled={off}>
           <legend className="px-1 text-sm font-semibold">Who qualifies</legend>

@@ -18,6 +18,7 @@ import { Badge, type Tone } from '@/components/ui/StatusBadge'
 import { formatDate } from '@/lib/dates'
 import { formatNaira, kobo } from '@/lib/money'
 import { PlanPicker } from './PlanPicker'
+import { branchText, peopleText } from './planText'
 
 const STATE: Record<SubscriptionState, { label: string; tone: Tone }> = {
   trial: { label: 'Free trial', tone: 'info' },
@@ -83,9 +84,8 @@ function StatusPanel({ tenant }: { tenant: Tenant }) {
         items={[
           { label: 'Plan', value: tenant.plan.name },
           {
-            label: 'Branches',
-            value:
-              tenant.plan.maxBranches === null ? 'Unlimited' : `Up to ${tenant.plan.maxBranches}`,
+            label: 'Limits',
+            value: [branchText(tenant.plan), peopleText(tenant.plan)].filter(Boolean).join(' · '),
           },
           { label: 'Price', value: `${formatNaira(tenant.plan.monthlyPrice)} a month` },
           {
@@ -135,7 +135,13 @@ function Checkout({
 
   return (
     <div className="flex flex-col gap-5">
-      <PlanPicker plans={offered} value={plan} onChange={setPlan} current={tenant.plan.code} />
+      <PlanPicker
+        plans={offered}
+        value={plan}
+        onChange={setPlan}
+        current={tenant.plan.code}
+        showCustom
+      />
       {switching && (
         <Alert tone="info">
           Moving to {chosen.name} starts now. The paid time you have left on {tenant.plan.name} is

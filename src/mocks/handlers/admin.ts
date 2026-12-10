@@ -250,6 +250,8 @@ function parseLoanEligibility(
     if (policy.savingsAccountTypes.length === 0)
       errors[field('savingsAccountTypes')] = ['Choose at least one kind of account to count.']
   }
+  if (has('requireBvn')) policy.requireBvn = Boolean(raw.requireBvn)
+  if (has('requireNextOfKin')) policy.requireNextOfKin = Boolean(raw.requireNextOfKin)
   if (has('blockAfterWriteOff')) policy.blockAfterWriteOff = Boolean(raw.blockAfterWriteOff)
   if (has('topUpMinRepaidPercent')) {
     const n = Number(raw.topUpMinRepaidPercent)

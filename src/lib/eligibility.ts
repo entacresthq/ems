@@ -32,6 +32,8 @@ const ROUND_TO = naira(1_000)
 export const DEFAULT_LOAN_ELIGIBILITY: LoanEligibilityPolicy = {
   enabled: true,
   enforcement: 'advise',
+  requireBvn: true,
+  requireNextOfKin: true,
   minMembershipDays: 30,
   minSavings: ZERO,
   savingsMultiplier: '3.00',
@@ -107,7 +109,7 @@ export function evaluateEligibility(
   const checks: EligibilityCheck[] = []
   const add = (check: EligibilityCheck) => checks.push(check)
 
-  // ── Always required (the application is refused without these) ─────────
+  // ── Customer's records (the application is refused without these) ──────
   add({
     key: 'active',
     label: 'Active customer',
@@ -118,20 +120,22 @@ export function evaluateEligibility(
         : `Customer is ${statusText(facts.customerStatus)}`,
     policy: false,
   })
-  add({
-    key: 'bvn',
-    label: 'BVN on record',
-    passed: facts.hasBvn,
-    detail: facts.hasBvn ? 'On record' : 'Add the BVN on the customer’s page',
-    policy: false,
-  })
-  add({
-    key: 'next_of_kin',
-    label: 'Next of kin on record',
-    passed: facts.hasNextOfKin,
-    detail: facts.hasNextOfKin ? 'On record' : 'Add a next of kin on the customer’s page',
-    policy: false,
-  })
+  if (policy.requireBvn !== false)
+    add({
+      key: 'bvn',
+      label: 'BVN on record',
+      passed: facts.hasBvn,
+      detail: facts.hasBvn ? 'On record' : 'Add the BVN on the customer’s page',
+      policy: false,
+    })
+  if (policy.requireNextOfKin !== false)
+    add({
+      key: 'next_of_kin',
+      label: 'Next of kin on record',
+      passed: facts.hasNextOfKin,
+      detail: facts.hasNextOfKin ? 'On record' : 'Add a next of kin on the customer’s page',
+      policy: false,
+    })
   if (product.requiresGuarantor)
     add({
       key: 'guarantor',

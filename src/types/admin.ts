@@ -96,6 +96,10 @@ export interface LoanEligibilityPolicy {
    * customer paid in each month on average over the last 90 days. Null for no such limit.
    */
   maxRepaymentPercent: string | null
+  /** A BVN on record is needed to apply. Checked even with the policy off. Older servers leave it out (required). */
+  requireBvn?: boolean
+  /** A next of kin on record is needed to apply. Checked even with the policy off. Older servers leave it out (required). */
+  requireNextOfKin?: boolean
   /** Refuse customers who have had a loan written off. */
   blockAfterWriteOff: boolean
   /** Top-ups: the current loan may be at most this many days in arrears. */

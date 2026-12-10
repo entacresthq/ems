@@ -199,8 +199,10 @@ export const loanHandlers = [
       return validationError({ customerId: ['Choose the customer.'] })
     if (customer.status !== 'active')
       errors.customerId = [`${customer.firstName} ${customer.lastName} is not an active customer.`]
-    if (!customer.bvn) errors.customerId = ['Add the customer’s BVN before applying for a loan.']
-    else if (!customer.nextOfKin)
+    const required = eligibilityPolicy()
+    if (required.requireBvn !== false && !customer.bvn)
+      errors.customerId = ['Add the customer’s BVN before applying for a loan.']
+    else if (required.requireNextOfKin !== false && !customer.nextOfKin)
       errors.customerId = ['Add a next of kin for this customer before applying for a loan.']
 
     const product = db().loanProducts.find((p) => p.id === body.productId)

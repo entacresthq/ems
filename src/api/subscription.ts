@@ -15,6 +15,8 @@ export interface Plan {
   maxBranches: number | null
   /** Most staff; null for no limit. Older servers may leave it out. */
   maxStaff?: number | null
+  /** Most customers; null for no limit. Older servers may leave it out. */
+  maxCustomers?: number | null
   features: string[]
 }
 

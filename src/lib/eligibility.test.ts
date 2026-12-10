@@ -103,6 +103,17 @@ describe('loan eligibility', () => {
     expect(result.checks.every((c) => c.key === 'amount' || !c.policy)).toBe(true)
   })
 
+  it('lets the business drop the BVN and next of kin', () => {
+    const relaxed = { ...policy, enabled: false, requireBvn: false, requireNextOfKin: false }
+    const result = evaluateEligibility(
+      relaxed,
+      { ...facts, hasBvn: false, hasNextOfKin: false },
+      product,
+    )
+    expect(result.checks.map((c) => c.key)).not.toContain('bvn')
+    expect(result.checks.map((c) => c.key)).not.toContain('next_of_kin')
+  })
+
   it('checks the current loan for a top-up instead of refusing an open loan', () => {
     const openLoan = {
       id: 'l1',
