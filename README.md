@@ -93,8 +93,8 @@ src/
 
 ## Authentication
 
-1. `POST /auth/login/` checks the email and password, then emails a 6-digit code (the demo uses 123456). Someone who works for more than one business is asked which one (`choose_business`).
-2. `POST /auth/otp/verify/` returns an access token and the user, and sets the refresh token as a cookie.
+1. `POST /auth/login/` checks the email and password, then emails a 6-digit code (the demo uses 123456). Someone who works for more than one business is asked which one (`choose_business`). On a browser where that person already entered a code in the last 30 days, it skips the code and replies `{access, user}` straight away.
+2. `POST /auth/otp/verify/` returns an access token and the user, and sets the refresh token as a cookie. Unless "Remember this device" was unticked (`trust_device: false`), it also remembers the browser.
 3. The access token is kept in memory only. On a 401, the client calls `POST /auth/token/refresh/` once (using the cookie) and retries. If the refresh also fails, the session ends.
 4. Users with `must_change_password` can't leave `/change-password` until they choose a new password.
 5. The back office signs staff out after 15 minutes idle, with a one-minute warning. This is synced across tabs.

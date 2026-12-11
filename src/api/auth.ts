@@ -9,9 +9,26 @@ import type {
 } from '@/types'
 import { api, tokenStore } from './client'
 
+/** On a browser remembered for this person the server signs them in without a code. */
+export type LoginResult = LoginChallenge | { signedIn: AuthUser }
+
+export const isChallenge = (r: LoginResult): r is LoginChallenge => 'challengeId' in r
+
 export const authApi = {
-  /** Step 1: check the password. The server sends an OTP by SMS. */
-  login: (body: LoginRequest) => api.post<LoginChallenge>('/auth/login/', body, { auth: false }),
+  /**
+   * Step 1: check the password. Usually the server emails a code (step 2); on a browser
+   * where this person already entered one, it signs them straight in.
+   */
+  async login(body: LoginRequest): Promise<LoginResult> {
+    const data = await api.post<LoginChallenge | TokenResponse>('/auth/login/', body, {
+      auth: false,
+    })
+    if ('access' in data) {
+      tokenStore.set(data.access)
+      return { signedIn: data.user }
+    }
+    return data
+  },
 
   /** Step 2: verify the OTP. The server sets the refresh cookie. */
   async verifyOtp(body: OtpVerifyRequest): Promise<AuthUser> {

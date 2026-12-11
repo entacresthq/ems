@@ -123,6 +123,8 @@ export interface TokenResponse {
 export interface OtpVerifyRequest {
   challengeId: string
   code: string
+  /** Remember this browser so the next sign-ins here need no code (default true). */
+  trustDevice?: boolean
 }
 
 export interface ChangePasswordRequest {

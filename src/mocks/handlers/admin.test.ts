@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { settingsApi, staffAdminApi } from '@/api/admin'
-import { authApi } from '@/api/auth'
+import { authApi, isChallenge } from '@/api/auth'
 import { isApiError, tokenStore } from '@/api/client'
 import { transactionsApi } from '@/api/transactions'
 import { naira } from '@/lib/money'
@@ -52,7 +52,7 @@ describe('administration', () => {
       email: 'aisha.bello@ems.ng',
       password: temporaryPassword!,
     })
-    expect(challenge.challengeId).toBeTruthy()
+    expect(isChallenge(challenge) && challenge.challengeId).toBeTruthy()
 
     // Two words and four digits, e.g. "Mango-River-4821", good for 72 hours.
     expect(temporaryPassword).toMatch(/^[A-Z][a-z]+-[A-Z][a-z]+-\d{4}$/)

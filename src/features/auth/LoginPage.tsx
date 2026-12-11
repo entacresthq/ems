@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { authApi } from '@/api/auth'
+import { authApi, isChallenge } from '@/api/auth'
 import { applyServerErrors } from '@/api/forms'
 import { isApiError } from '@/api/client'
 import { Checkbox, OtpInput, PasswordInput, Select, TextInput } from '@/components/form/inputs'
@@ -13,7 +13,7 @@ import { config } from '@/config'
 import { homePathFor, isFieldUser } from '@/lib/permissions'
 import { DEMO_LOGINS, DEMO_OTP, DEMO_PASSWORD } from '@/mocks/demoLogins'
 import { useIsDemo, useSystemStatus } from '@/features/setup/useSystemStatus'
-import { ROLE_LABELS, type LoginChallenge } from '@/types'
+import { ROLE_LABELS, type AuthUser, type LoginChallenge } from '@/types'
 import { AuthLayout, type AuthVariant } from './AuthLayout'
 import { useAuth } from './AuthProvider'
 
@@ -72,6 +72,21 @@ export function LoginPage({ variant = 'office' }: { variant?: AuthVariant }) {
   )
 }
 
+/** Where to go once signed in: the password change, where they were heading, or home. */
+function useFinishSignIn() {
+  const { completeLogin } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  return (user: AuthUser) => {
+    completeLogin(user)
+    const from = (location.state as { from?: string } | null)?.from
+    let target = homePathFor(user)
+    if (user.mustChangePassword) target = '/change-password'
+    else if (from && isFieldUser(user) === from.startsWith('/field')) target = from
+    void navigate(target, { replace: true })
+  }
+}
+
 function CredentialsStep({
   variant,
   notice,
@@ -83,6 +98,7 @@ function CredentialsStep({
 }) {
   const field = variant === 'field'
   const isDemo = useIsDemo()
+  const finish = useFinishSignIn()
   const [formError, setFormError] = useState<string | null>(null)
   // Someone who works for more than one business picks which one to sign in to.
   const [businesses, setBusinesses] = useState<{ id: string; name: string }[] | null>(null)
@@ -109,12 +125,12 @@ function CredentialsStep({
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null)
     try {
-      const challenge = await authApi.login(
-        businesses && business ? { ...values, business } : values,
-      )
+      const result = await authApi.login(businesses && business ? { ...values, business } : values)
       // Only once the password has been accepted, so a typo isn't kept.
       writeRememberedEmail(remember ? values.email : null)
-      onChallenge(challenge)
+      // A remembered browser needs no code.
+      if (isChallenge(result)) onChallenge(result)
+      else finish(result.signedIn)
     } catch (error) {
       if (isApiError(error) && error.code === 'choose_business') {
         const list = (error.data.businesses ?? []) as { id: string; name: string }[]
@@ -232,9 +248,8 @@ function OtpStep({
 }) {
   const field = variant === 'field'
   const status = useSystemStatus()
-  const { completeLogin } = useAuth()
-  const navigate = useNavigate()
-  const location = useLocation()
+  const finish = useFinishSignIn()
+  const [trustDevice, setTrustDevice] = useState(true)
   const [formError, setFormError] = useState<string | null>(null)
   const [resendIn, setResendIn] = useState(challenge.resendAfter)
   const [resending, setResending] = useState(false)
@@ -257,13 +272,12 @@ function OtpStep({
   const onSubmit = handleSubmit(async ({ code }) => {
     setFormError(null)
     try {
-      const user = await authApi.verifyOtp({ challengeId: challenge.challengeId, code })
-      completeLogin(user)
-      const from = (location.state as { from?: string } | null)?.from
-      let target = homePathFor(user)
-      if (user.mustChangePassword) target = '/change-password'
-      else if (from && isFieldUser(user) === from.startsWith('/field')) target = from
-      navigate(target, { replace: true })
+      const user = await authApi.verifyOtp({
+        challengeId: challenge.challengeId,
+        code,
+        trustDevice,
+      })
+      finish(user)
     } catch (error) {
       if (isApiError(error) && (error.code === 'otp_expired' || error.code === 'otp_locked')) {
         setFormError(error.message)
@@ -318,6 +332,19 @@ function OtpStep({
           }
           error={errors.code?.message}
           {...register('code')}
+        />
+        <Checkbox
+          className="items-start"
+          label={
+            <span>
+              Remember this device
+              <span className="text-ink-2 block">
+                No code needed to sign in here for 30 days. Leave unticked on a shared computer.
+              </span>
+            </span>
+          }
+          checked={trustDevice}
+          onChange={(e) => setTrustDevice(e.target.checked)}
         />
         <Button
           type="submit"
