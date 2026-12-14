@@ -72,8 +72,8 @@ describe('loan lifecycle', () => {
     const { loan: paid, payout } = await loansApi.disburse(loan.id, 'transfer')
     expect(paid.status).toBe('active')
     expect(paid.accountNumber).toMatch(/^\d{10}$/)
-    // 2.5% processing fee is taken from the payout.
-    expect(payout).toBe(naira(200_000) - naira(5_000))
+    // The whole amount: the 2.5% processing fee is paid by the customer on top.
+    expect(payout).toBe(naira(200_000))
     expect(paid.outstanding).toBe(paid.totalRepayable)
 
     const detail = await loansApi.get(loan.id)
