@@ -277,10 +277,9 @@ export const loanHandlers = [
     }
     if (topUpOf && principal && product) {
       const settle = current(topUpOf).outstanding
-      const fee = processingFee(principal, product.processingFee)
-      if (principal - fee - settle <= 0) {
+      if (principal - settle <= 0) {
         errors.principal = [
-          `The old loan still has ${formatNaira(settle)} to pay. The top-up must be larger than that plus the fee.`,
+          `The old loan still has ${formatNaira(settle)} to pay. The top-up must be larger than that.`,
         ]
       }
     }

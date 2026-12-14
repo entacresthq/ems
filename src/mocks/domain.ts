@@ -747,10 +747,11 @@ export function disburseLoan(loan: LoanRecord, cashier: StaffRecord, method: Pay
   const bnpl = loan.kind === 'bnpl'
   // The fee was fixed when the application was made.
   const fee = loan.processingFee
-  const payout = bnpl ? loan.principal : kobo(loan.principal - fee - settle)
+  // The customer pays the fee at payout, on top; it is never taken out of the loan.
+  const payout = bnpl ? loan.principal : kobo(loan.principal - settle)
   if (payout <= 0) {
     throw new DomainError(
-      `The old loan balance (${formatNaira(settle)}) and fee take up the whole amount. Increase the top-up amount.`,
+      `The old loan balance (${formatNaira(settle)}) takes up the whole amount. Increase the top-up amount.`,
     )
   }
 
@@ -832,12 +833,10 @@ export function disburseLoan(loan: LoanRecord, cashier: StaffRecord, method: Pay
       type: 'processing_fee',
       direction: 'debit',
       amount: fee,
-      channel: bnpl ? 'counter' : 'system',
+      channel: 'counter',
       postedBy: cashier,
-      paymentMethod: bnpl ? method : null,
-      narration: bnpl
-        ? 'Collected from the customer at purchase'
-        : 'Deducted from the amount paid out',
+      paymentMethod: method,
+      narration: bnpl ? 'Collected from the customer at purchase' : 'Paid by the customer at payout',
     })
   }
   current(loan)

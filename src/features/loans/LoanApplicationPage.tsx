@@ -49,7 +49,7 @@ export function LoanApplicationPage() {
         title={topUpId ? 'Top-up loan application' : 'New loan application'}
         description={
           topUpId
-            ? 'The new loan pays off what is left on the current loan. The customer receives the difference, less the processing fee.'
+            ? 'The new loan pays off what is left on the current loan. The customer receives the difference and pays the processing fee on top.'
             : 'A second person must approve the loan before the cashier pays it out.'
         }
       />
@@ -184,9 +184,9 @@ function ApplicationForm({ customer, topUp }: { customer: Customer; topUp: Loan 
     )
     const fee = processingFee(principal, product.processingFee)
     const settle = topUp?.outstanding ?? kobo(0)
-    // Cash loan: the customer gets the amount less fee. BNPL: the company pays
-    // the supplier the full price and the customer pays the fee at handover.
-    const payout = product.kind === 'bnpl' ? principal : kobo(principal - fee - settle)
+    // The fee is never taken out: the customer pays it at payout (BNPL: at handover).
+    // Cash loan: the customer gets the whole amount, less any old loan a top-up settles.
+    const payout = product.kind === 'bnpl' ? principal : kobo(principal - settle)
     return { ...q, fee, settle, payout }
   }, [product, principal, count, topUp])
 
@@ -506,16 +506,6 @@ function ApplicationForm({ customer, topUp }: { customer: Customer; topUp: Loan 
                 <dd className="text-right font-semibold">
                   <Money value={quote.totalRepayable} />
                 </dd>
-                <dt className="text-ink-2 mt-2">
-                  Processing fee (
-                  {describeFee(product!.processingFee, (k) =>
-                    formatNaira(k, { trimZeroKobo: true }),
-                  )}
-                  )
-                </dt>
-                <dd className="mt-2 text-right">
-                  <Money value={quote.fee} />
-                </dd>
                 {topUp && (
                   <>
                     <dt className="text-ink-2">Settles {topUp.loanNumber}</dt>
@@ -530,6 +520,20 @@ function ApplicationForm({ customer, topUp }: { customer: Customer; topUp: Loan 
                 <dd className={cn('text-right font-semibold', quote.payout <= 0 && 'text-brick')}>
                   <Money value={quote.payout} />
                 </dd>
+                {quote.fee > 0 && (
+                  <>
+                    <dt className="text-ink-2 mt-2">
+                      Processing fee (
+                      {describeFee(product!.processingFee, (k) =>
+                        formatNaira(k, { trimZeroKobo: true }),
+                      )}
+                      ), paid by the customer {bnpl ? 'at handover' : 'at payout'}
+                    </dt>
+                    <dd className="mt-2 text-right">
+                      <Money value={quote.fee} />
+                    </dd>
+                  </>
+                )}
                 <dt className="text-ink-2 mt-2">If paid out today, final installment</dt>
                 <dd className="mt-2 text-right">{formatDate(quote.maturityDate)}</dd>
               </dl>

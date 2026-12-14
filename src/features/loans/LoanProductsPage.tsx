@@ -449,7 +449,7 @@ function ProductDialog({
               ? 'No processing fee is charged.'
               : bnpl
                 ? 'The customer pays this when the item is handed over.'
-                : 'Deducted from the amount paid out.'}
+                : 'The customer pays this at payout, on top. It is not taken out of the loan.'}
           </p>
         </fieldset>
         <fieldset className="border-rule grid gap-4 rounded border p-4 sm:col-span-2 sm:grid-cols-2">

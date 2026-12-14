@@ -496,20 +496,11 @@ function DisburseDialog({ loan, onClose }: { loan: LoanDetail; onClose: () => vo
           <dd className="text-right">
             <Money value={loan.principal} />
           </dd>
-          <dt className="text-ink-2">Processing fee</dt>
-          <dd className="text-right">
-            {bnpl ? '' : '− '}
-            <Money value={loan.processingFee} />
-          </dd>
           {bnpl && (
             <>
               <dt className="font-semibold">Company pays {loan.supplierName}</dt>
               <dd className="text-right font-semibold">
                 <Money value={loan.principal} />
-              </dd>
-              <dt className="text-ink-2">Collect from customer at handover</dt>
-              <dd className="text-right">
-                <Money value={loan.processingFee} />
               </dd>
             </>
           )}
@@ -523,7 +514,17 @@ function DisburseDialog({ loan, onClose }: { loan: LoanDetail; onClose: () => vo
             <>
               <dt className="font-semibold">Customer receives</dt>
               <dd className="text-right font-semibold">
-                <Money value={kobo(loan.principal - loan.processingFee)} />
+                <Money value={loan.principal} />
+              </dd>
+            </>
+          )}
+          {loan.processingFee > 0 && (
+            <>
+              <dt className="text-ink-2 mt-2">
+                {bnpl ? 'Collect the processing fee at handover' : 'Collect the processing fee from the customer'}
+              </dt>
+              <dd className="mt-2 text-right">
+                <Money value={loan.processingFee} />
               </dd>
             </>
           )}
