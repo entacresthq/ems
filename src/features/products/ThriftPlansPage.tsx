@@ -471,14 +471,14 @@ function SeasonDialog({ plan, onClose }: { plan: ThriftPlan; onClose: () => void
         <p className="text-ink-2 text-sm">Loading members…</p>
       ) : (
         <div className="flex flex-col gap-4">
-          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-[1fr_1fr_1fr_1.5fr]">
             {[
               [package_ ? 'Packages to prepare' : 'Members to pay', data.totals.packages],
               ['Paid up', data.totals.paidUp],
               ['Behind', data.totals.behind],
               ['Saved so far', formatNaira(data.totals.saved)],
             ].map(([label, value]) => (
-              <div key={String(label)} className="border-rule rounded border px-3 py-2">
+              <div key={String(label)} className="border-rule min-w-0 rounded border px-3 py-2">
                 <dt className="text-ink-2 text-xs">{label}</dt>
                 <dd className="tabular text-lg font-semibold">{value}</dd>
               </div>
@@ -513,17 +513,23 @@ function SeasonDialog({ plan, onClose }: { plan: ThriftPlan; onClose: () => void
                       <span className="text-ink-2 block font-mono text-xs">{m.accountNumber}</span>
                     </td>
                     <td className="w-40 py-2">
-                      {m.season && (
-                        <>
-                          <ProgressBar
-                            value={m.season.amountPaid}
-                            max={m.season.target}
-                            label={`${m.customerName} has paid`}
-                          />
-                          <span className="tabular text-ink-2 text-xs">
-                            {formatNaira(m.season.amountPaid)}
-                          </span>
-                        </>
+                      {m.season?.status === 'collected' ? (
+                        <span className="text-ink-2 text-xs">
+                          {data.plan.payout === 'package' ? 'Package collected' : 'Paid out'}
+                        </span>
+                      ) : (
+                        m.season && (
+                          <>
+                            <ProgressBar
+                              value={m.season.amountPaid}
+                              max={m.season.target}
+                              label={`${m.customerName} has paid`}
+                            />
+                            <span className="tabular text-ink-2 text-xs">
+                              {formatNaira(m.season.amountPaid)}
+                            </span>
+                          </>
+                        )
                       )}
                     </td>
                     <td className="tabular py-2 text-right">

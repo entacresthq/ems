@@ -291,34 +291,45 @@ function SeasonPanel({ season: s }: { season: NonNullable<Account['season']> }) 
     <Panel title="This season" className="mb-6">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span>
-            Paid <strong className="tabular">{formatNaira(s.amountPaid)}</strong> of{' '}
-            <span className="tabular">{formatNaira(s.target)}</span>
-          </span>
+          {s.status === 'collected' ? (
+            <span>
+              {s.payout === 'package' ? 'Package collected' : 'Paid out'} this season. New
+              contributions count towards the next season.
+            </span>
+          ) : (
+            <span>
+              Paid <strong className="tabular">{formatNaira(s.amountPaid)}</strong> of{' '}
+              <span className="tabular">{formatNaira(s.target)}</span>
+            </span>
+          )}
           <Badge tone={SEASON_STATUS_TONES[s.status]}>{SEASON_STATUS_LABELS[s.status]}</Badge>
         </div>
-        <ProgressBar value={s.amountPaid} max={s.target} label="Paid this season" />
-        <DescriptionList
-          columns={3}
-          items={[
-            {
-              label: s.payout === 'package' ? 'Package collection' : 'Payout',
-              value: `${s.collectionOpen ? 'Open since' : 'From'} ${formatDate(s.collectionDate)}`,
-            },
-            { label: 'Should have paid by today', value: <Money value={s.expected} /> },
-            {
-              label: 'Behind',
-              value:
-                s.behind > 0 ? (
-                  <span className="text-brick font-medium">
-                    <Money value={s.behind} />
-                  </span>
-                ) : (
-                  'No'
-                ),
-            },
-          ]}
-        />
+        {s.status !== 'collected' && (
+          <ProgressBar value={s.amountPaid} max={s.target} label="Paid this season" />
+        )}
+        {s.status !== 'collected' && (
+          <DescriptionList
+            columns={3}
+            items={[
+              {
+                label: s.payout === 'package' ? 'Package collection' : 'Payout',
+                value: `${s.collectionOpen ? 'Open since' : 'From'} ${formatDate(s.collectionDate)}`,
+              },
+              { label: 'Should have paid by today', value: <Money value={s.expected} /> },
+              {
+                label: 'Behind',
+                value:
+                  s.behind > 0 ? (
+                    <span className="text-brick font-medium">
+                      <Money value={s.behind} />
+                    </span>
+                  ) : (
+                    'No'
+                  ),
+              },
+            ]}
+          />
+        )}
         {s.payout === 'package' && s.packageItems.length > 0 && (
           <p className="text-ink-2 text-sm">
             <span className="text-ink font-medium">Package: </span>

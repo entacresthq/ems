@@ -398,7 +398,7 @@ export function thriftCycle(account: Account, today: string = todayIso()) {
     amountPaid: kobo(amountPaid),
     target,
     expected,
-    behind: kobo(Math.max(0, expected - amountPaid)),
+    behind: collected ? kobo(0) : kobo(Math.max(0, expected - amountPaid)),
     collected,
     collectionOpen: today >= plan.collectionDate!,
   }
