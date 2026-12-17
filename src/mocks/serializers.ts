@@ -12,6 +12,7 @@ import type {
   Due,
   Loan,
   Remittance,
+  SeasonProgress,
   ThriftPlan,
   TodayItem,
   Transaction,
@@ -49,6 +50,13 @@ export const out = {
       },
       ['balance'],
     ),
+  /** An account on its own page: with where a seasonal member stands. */
+  accountDetail: (a: Account, season: SeasonProgress | null) => ({
+    ...(out.account(a) as Record<string, unknown>),
+    season: season ? out.season(season) : null,
+  }),
+  season: (s: SeasonProgress) =>
+    serialize(s, ['amountPaid', 'target', 'expected', 'behind']) as Record<string, unknown>,
   transaction: (t: Transaction) => serialize(t, ['amount', 'balanceAfter']),
   loan: (l: Loan) => {
     const { schedule: _schedule, ...rest } = l as LoanRecord

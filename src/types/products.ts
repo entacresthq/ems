@@ -1,7 +1,15 @@
 import type { Kobo } from '@/lib/money'
-import type { Id } from './common'
+import type { Id, IsoDate } from './common'
 
-export type ThriftFrequency = 'daily' | 'weekly'
+export type ThriftFrequency = 'daily' | 'weekly' | 'monthly'
+
+/**
+ * Rotating: each member's cycle starts when they join, and repeats ("ajo"). Seasonal: everyone
+ * saves towards one shared collection date, e.g. food savings collected in December.
+ */
+export type ThriftKind = 'rotating' | 'seasonal'
+/** What a member who completes receives: the money, or a package of goods. */
+export type ThriftPayout = 'cash' | 'package'
 
 export type CommissionRule =
   /** Collector keeps one contribution per cycle (common "ajo" practice). */
@@ -14,10 +22,17 @@ export interface ThriftPlan {
   /** Two digits used inside account numbers. */
   code: string
   name: string
+  kind: ThriftKind
   frequency: ThriftFrequency
   contributionAmount: Kobo
-  /** Number of contributions in one cycle (e.g. 31 days). */
+  /** Number of contributions in one cycle (e.g. 31 days). Seasonal: worked out from the dates. */
   cycleLength: number
+  /** Seasonal only: when contributions start, and when members collect. */
+  seasonStart: IsoDate | null
+  collectionDate: IsoDate | null
+  payout: ThriftPayout
+  /** What is in the package, one item each, e.g. "50kg bag of rice". */
+  packageItems: string[]
   commission: CommissionRule
   /** Contributions a customer may miss before payout is delayed. */
   allowedMisses: number
@@ -81,3 +96,47 @@ export interface LoanProduct {
 
 /** The code is assigned by the server. */
 export type ThriftPlanInput = Omit<ThriftPlan, 'id' | 'code'>
+
+export type SeasonStatus = 'on_track' | 'behind' | 'paid_up' | 'collected'
+
+/** Where a member of a seasonal plan stands. Progress is counted by amount paid. */
+export interface SeasonProgress {
+  amountPaid: Kobo
+  /** Contribution × the season's contributions. */
+  target: Kobo
+  /** What should have been paid by today. */
+  expected: Kobo
+  behind: Kobo
+  status: SeasonStatus
+  collectionDate: IsoDate
+  collectionOpen: boolean
+  payout: ThriftPayout
+  packageItems: string[]
+}
+
+export interface SeasonMember {
+  accountId: Id
+  accountNumber: string
+  customerId: Id
+  customerName: string
+  phone: string
+  balance: Kobo
+  status: string
+  season: SeasonProgress | null
+}
+
+export interface SeasonSummary {
+  plan: ThriftPlan
+  target: Kobo
+  members: SeasonMember[]
+  totals: {
+    onTrack: number
+    behind: number
+    paidUp: number
+    collected: number
+    members: number
+    saved: Kobo
+    /** Members likely to collect: collected, paid up or on track. */
+    packages: number
+  }
+}

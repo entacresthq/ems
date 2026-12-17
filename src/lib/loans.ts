@@ -62,7 +62,7 @@ export function nextOpenDay(date: string, cal: Calendar): string {
   return d
 }
 
-function addMonths(date: string, months: number): string {
+export function addMonths(date: string, months: number): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number]
   const total = m - 1 + months
   const year = y + Math.floor(total / 12)

@@ -1,9 +1,21 @@
 import { delay, http, HttpResponse } from 'msw'
 import { todayIso } from '@/lib/dates'
-import { formatNaira, naira } from '@/lib/money'
+import { formatNaira, kobo, naira, toDecimal } from '@/lib/money'
+import { seasonLength } from '@/lib/thrift'
 import type { CommissionRule, SavingsTarget, ThriftPlan } from '@/types'
 import { commit, db } from '../db'
-import { audit, DomainError, newId, openAccount, requestApproval } from '../domain'
+import {
+  audit,
+  DomainError,
+  newId,
+  openAccount,
+  packageProblem,
+  post,
+  requestApproval,
+  seasonOf,
+  sendTemplateSms,
+  thriftCycle,
+} from '../domain'
 import { out } from '../serializers'
 import {
   api,
@@ -73,7 +85,51 @@ export const accountHandlers = [
     await delay()
     const found = findAccount(request, params.id)
     if (found.error) return found.error
-    return HttpResponse.json(out.account(found.account))
+    return HttpResponse.json(out.accountDetail(found.account, seasonOf(found.account)))
+  }),
+
+  // A seasonal member collects their package: the season's savings leave as goods.
+  http.post(api('/accounts/:id/collect-package/'), async ({ request, params }) => {
+    await delay()
+    const found = findAccount(request, params.id)
+    if (found.error) return found.error
+    const { staff, account } = found
+    if (!can(staff, 'transactions.post')) return forbidden()
+    const problem = packageProblem(account)
+    if (problem) return badRequest(problem)
+    const cycle = thriftCycle(account)
+    const plan = cycle.plan!
+    const target = cycle.seasonal ? cycle.target : account.balance
+    if (account.balance > target)
+      return badRequest(
+        `${account.customerName} has ${formatNaira(kobo(account.balance - target))} more than the package costs. Give that back as a withdrawal first, then mark the package collected.`,
+      )
+    const txn = post({
+      account,
+      type: 'thrift_payout',
+      direction: 'debit',
+      amount: account.balance,
+      channel: 'counter',
+      postedBy: staff,
+      paymentMethod: null,
+      narration: `Collected the ${plan.name} package`,
+    })
+    const customer = db().customers.find((c) => c.id === account.customerId)
+    if (customer)
+      sendTemplateSms(customer.phone, 'package_collected', {
+        customer_name: `${customer.firstName} ${customer.lastName}`,
+        plan_name: plan.name,
+        account_number: account.accountNumber,
+      })
+    commit()
+    audit(
+      staff,
+      'account.collect_package',
+      'account',
+      account.id,
+      `${account.customerName} collected the ${plan.name} package (${account.accountNumber}, ${txn.reference})`,
+    )
+    return HttpResponse.json(out.accountDetail(account, seasonOf(account)))
   }),
 
   http.post(api('/accounts/'), async ({ request }) => {
@@ -290,6 +346,49 @@ export const accountHandlers = [
     return HttpResponse.json(out.thriftPlan(plan), { status: 201 })
   }),
 
+  http.get(api('/thrift-plans/:id/members/'), async ({ request, params }) => {
+    await delay()
+    const staff = authenticate(request)
+    if (staff instanceof Response) return staff
+    if (!can(staff, 'thrift_plans.view')) return forbidden()
+    const plan = db().thriftPlans.find((p) => p.id === params.id)
+    if (!plan) return notFound()
+    const counts = { paid_up: 0, on_track: 0, behind: 0, collected: 0 }
+    let saved = 0
+    const members = db()
+      .accounts.filter((a) => a.productId === plan.id && a.status !== 'closed' && inScope(staff, a))
+      .sort((a, b) => a.customerName.localeCompare(b.customerName))
+      .map((a) => {
+        const season = seasonOf(a)
+        if (season) {
+          counts[season.status]++
+          saved += season.amountPaid
+        }
+        const customer = db().customers.find((c) => c.id === a.customerId)
+        return {
+          account_id: a.id,
+          account_number: a.accountNumber,
+          customer_id: a.customerId,
+          customer_name: a.customerName,
+          phone: customer?.phone ?? '',
+          balance: toDecimal(a.balance),
+          status: a.status,
+          season: season ? out.season(season) : null,
+        }
+      })
+    return HttpResponse.json({
+      plan: out.thriftPlan(plan),
+      target: toDecimal(kobo(plan.contributionAmount * plan.cycleLength)),
+      members,
+      totals: {
+        ...counts,
+        members: members.length,
+        saved: toDecimal(kobo(saved)),
+        packages: counts.paid_up + counts.on_track + counts.collected,
+      },
+    })
+  }),
+
   http.patch(api('/thrift-plans/:id/'), async ({ request, params }) => {
     await delay()
     const staff = authenticate(request)
@@ -326,15 +425,54 @@ function validatePlan(
   ) {
     errors.name = ['Another plan already has this name.']
   }
+  const kind = (pick('kind') ?? 'rotating') as ThriftPlan['kind']
+  if (kind !== 'rotating' && kind !== 'seasonal') errors.kind = ['Choose rotating or seasonal.']
+  const seasonal = kind === 'seasonal'
   const frequency = pick('frequency')
-  if (frequency !== 'daily' && frequency !== 'weekly')
-    errors.frequency = ['Choose daily or weekly.']
+  if (seasonal && frequency !== 'weekly' && frequency !== 'monthly')
+    errors.frequency = ['A seasonal plan is paid weekly or monthly.']
+  else if (frequency !== 'daily' && frequency !== 'weekly' && frequency !== 'monthly')
+    errors.frequency = ['Choose daily, weekly or monthly.']
   const rawAmount = pick('contributionAmount')
   const amount = typeof rawAmount === 'number' ? rawAmount : parseMoney(rawAmount)
   if (!amount) errors.contributionAmount = ['Enter the contribution amount.']
   else if (amount < naira(50)) errors.contributionAmount = ['The smallest contribution is ₦50.']
-  const cycleLength = Number(pick('cycleLength'))
-  if (!Number.isInteger(cycleLength) || cycleLength < 1 || cycleLength > 366) {
+  let cycleLength = Number(pick('cycleLength'))
+  let seasonStart: string | null = null
+  let collectionDate: string | null = null
+  let payout: ThriftPlan['payout'] = 'cash'
+  let packageItems: string[] = []
+  const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  if (seasonal) {
+    const start = pick('seasonStart')
+    const collect = pick('collectionDate')
+    seasonStart = isDate(start) ? (start as string) : null
+    collectionDate = isDate(collect) ? (collect as string) : null
+    if (!seasonStart) errors.seasonStart = ["Enter the date the season's contributions start."]
+    if (!collectionDate) errors.collectionDate = ['Enter the date members collect.']
+    else if (seasonStart && collectionDate <= seasonStart)
+      errors.collectionDate = ['The collection date must be after the season starts.']
+    else if (existing?.collectionDate !== collectionDate && collectionDate <= todayIso())
+      errors.collectionDate = ['The collection date must be in the future.']
+    payout = (pick('payout') ?? 'cash') as ThriftPlan['payout']
+    if (payout !== 'cash' && payout !== 'package') errors.payout = ['Choose cash or a package.']
+    const rawItems = pick('packageItems')
+    packageItems = (Array.isArray(rawItems) ? rawItems : [])
+      .map((i) => String(i).trim().slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 60)
+    if (payout === 'package' && !packageItems.length)
+      errors.packageItems = ['List what is in the package, one item per line.']
+    if (!errors.seasonStart && !errors.collectionDate && !errors.frequency) {
+      cycleLength = seasonLength({
+        frequency: frequency as ThriftPlan['frequency'],
+        seasonStart,
+        collectionDate,
+      })
+      if (cycleLength < 1)
+        errors.collectionDate = ['The season needs at least one contribution before collection.']
+    }
+  } else if (!Number.isInteger(cycleLength) || cycleLength < 1 || cycleLength > 366) {
     errors.cycleLength = ['Enter a whole number of contributions between 1 and 366.']
   }
   const allowedMisses = Number(pick('allowedMisses') ?? 0)
@@ -366,9 +504,14 @@ function validatePlan(
   return {
     plan: {
       name,
+      kind,
       frequency: frequency as ThriftPlan['frequency'],
       contributionAmount: amount as ThriftPlan['contributionAmount'],
       cycleLength,
+      seasonStart,
+      collectionDate,
+      payout,
+      packageItems,
       commission,
       allowedMisses,
       earlyWithdrawalAllowed: Boolean(pick('earlyWithdrawalAllowed')),

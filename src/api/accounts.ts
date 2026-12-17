@@ -42,6 +42,10 @@ export const accountsApi = {
   async reactivate(id: Id): Promise<Account> {
     return decode.account(await api.post<WireAccount>(`/accounts/${id}/reactivate/`))
   },
+  /** A seasonal member collects their package: the season's savings leave as goods. */
+  async collectPackage(id: Id): Promise<Account> {
+    return decode.account(await api.post<WireAccount>(`/accounts/${id}/collect-package/`))
+  },
   async requestClosure(id: Id, reason: string): Promise<Approval> {
     return decode.approval(
       await api.post<WireApproval>(`/accounts/${id}/closure-request/`, { reason }),

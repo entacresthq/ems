@@ -73,6 +73,14 @@ export const DEFAULT_SMS_TEMPLATES: SmsTemplate[] = [
     enabled: true,
   },
   {
+    key: 'package_collected',
+    label: 'Package collected',
+    trigger: 'A member of a seasonal plan collects their package.',
+    body: 'EMS: Dear {customer_name}, you have collected your {plan_name} package. Thank you for saving with us. See you next season!',
+    placeholders: ['{customer_name}', '{plan_name}', '{account_number}'],
+    enabled: true,
+  },
+  {
     key: 'login_otp',
     label: 'Sign-in code',
     trigger: 'A staff member signs in.',

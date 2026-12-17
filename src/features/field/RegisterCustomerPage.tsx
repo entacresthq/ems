@@ -19,6 +19,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { isValidBvn } from '@/lib/bvn'
 import { formatNaira } from '@/lib/money'
 import { normalisePhone } from '@/lib/phone'
+import { planSchedule } from '@/lib/thrift'
 
 const schema = z.object({
   firstName: z.string().trim().min(1, 'Enter the first name.'),
@@ -215,9 +216,7 @@ export function RegisterCustomerPage() {
       </Select>
       {plan && (
         <p className="text-ink-2 -mt-2 text-sm">
-          {formatNaira(plan.contributionAmount, { trimZeroKobo: true })}{' '}
-          {plan.frequency === 'daily' ? 'every working day' : 'every week'} for {plan.cycleLength}{' '}
-          {plan.frequency === 'daily' ? 'days' : 'weeks'}.
+          {formatNaira(plan.contributionAmount, { trimZeroKobo: true })} {planSchedule(plan)}.
         </p>
       )}
       <TextInput

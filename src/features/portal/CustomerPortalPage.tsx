@@ -11,7 +11,13 @@ import {
   Target,
 } from 'lucide-react'
 import { isApiError } from '@/api/client'
-import { portalApi, type PortalAccount, type PortalLoan, type PortalSummary } from '@/api/portal'
+import {
+  portalApi,
+  type PortalAccount,
+  type PortalLoan,
+  type PortalSeason,
+  type PortalSummary,
+} from '@/api/portal'
 import { TextInput } from '@/components/form/inputs'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -322,7 +328,8 @@ function AccountCard({ account: a }: { account: PortalAccount }) {
       </div>
       <p className="text-ink-3 mt-4 text-xs">Balance</p>
       <p className="tabular text-2xl font-semibold">{money(a.balance)}</p>
-      {a.thrift && (
+      {a.thrift?.season && <SeasonProgress season={a.thrift.season} />}
+      {a.thrift && !a.thrift.season && (
         <div className="mt-3 text-sm">
           <p className="text-ink-2">
             {a.thrift.paid} of {a.thrift.length} {a.thrift.frequency} contributions of{' '}
@@ -570,5 +577,39 @@ function Transactions({
         </div>
       )}
     </Card>
+  )
+}
+
+/** A seasonal member's progress towards the collection date, in plain words. */
+function SeasonProgress({ season: s }: { season: PortalSeason }) {
+  const what = s.payout === 'package' ? 'your package' : 'your money'
+  const message =
+    s.status === 'collected'
+      ? `You have collected ${what} for this season. Thank you!`
+      : s.status === 'paid_up'
+        ? s.collectionOpen
+          ? `You have paid in full. Come and collect ${what}.`
+          : `You have paid in full. Collect ${what} from ${formatDate(s.collectionDate)}.`
+        : s.status === 'behind'
+          ? `You are ${money(s.behind)} behind. Pay it to stay on track for ${formatDate(s.collectionDate)}.`
+          : `You are on track. Collect ${what} from ${formatDate(s.collectionDate)}.`
+  return (
+    <div className="mt-3 text-sm">
+      <p className="text-ink-2">
+        Paid {money(s.amountPaid)} of {money(s.target)} this season
+      </p>
+      <Progress value={Number(s.amountPaid)} max={Number(s.target)} label="Paid this season" />
+      <p className={s.status === 'behind' ? 'text-brick mt-2 font-medium' : 'mt-2'}>{message}</p>
+      {s.payout === 'package' && s.packageItems.length > 0 && s.status !== 'collected' && (
+        <div className="mt-2">
+          <p className="text-ink-2 text-xs">Your package</p>
+          <ul className="mt-1 list-disc pl-5">
+            {s.packageItems.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   )
 }

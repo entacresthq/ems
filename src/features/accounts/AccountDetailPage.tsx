@@ -10,8 +10,8 @@ import { FilterBar, FilterDate } from '@/components/data/Filters'
 import { ErrorState, LoadingState } from '@/components/states'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { BackLink, DescriptionList, Money, Panel } from '@/components/ui/display'
-import { StatusBadge } from '@/components/ui/StatusBadge'
+import { BackLink, DescriptionList, Money, Panel, ProgressBar } from '@/components/ui/display'
+import { Badge, StatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { PendingApprovalBanner } from '@/features/approvals/ApprovalControls'
@@ -22,7 +22,8 @@ import { TransferDialog } from '@/features/transactions/TransferDialog'
 import { signedAmount, TransactionDialog } from '@/features/transactions/TransactionDialog'
 import { formatDate, formatDateTime, todayIso } from '@/lib/dates'
 import { goalProgress } from '@/lib/targetSavings'
-import { toDecimal } from '@/lib/money'
+import { formatNaira, toDecimal } from '@/lib/money'
+import { SEASON_STATUS_LABELS, SEASON_STATUS_TONES } from '@/lib/thrift'
 import { hasPermission } from '@/lib/permissions'
 import {
   ACCOUNT_TYPE_LABELS,
@@ -31,7 +32,7 @@ import {
   type Transaction,
 } from '@/types'
 
-type Action = 'freeze' | 'unfreeze' | 'reactivate' | 'close' | null
+type Action = 'freeze' | 'unfreeze' | 'reactivate' | 'close' | 'collect' | null
 
 export function AccountDetailPage() {
   const { id = '' } = useParams()
@@ -128,7 +129,21 @@ function AccountView({ account: a }: { account: Account }) {
       },
     },
   }
-  const current = action ? actions[action] : null
+  const season = a.season
+  const collect = {
+    title: 'Mark the package collected?',
+    confirm: 'Package collected',
+    tone: 'primary' as const,
+    reason: undefined,
+    body: `${a.customerName} receives the ${a.productName ?? ''} package. The ${formatNaira(
+      a.balance,
+    )} they saved leaves the account as goods: no cash or transfer is paid out.`,
+    run: async () => {
+      await accountsApi.collectPackage(a.id)
+      toast({ title: 'Package collected', description: `${a.customerName} · ${a.accountNumber}` })
+    },
+  }
+  const current = action === 'collect' ? collect : action ? actions[action] : null
 
   return (
     <>
@@ -174,6 +189,15 @@ function AccountView({ account: a }: { account: Account }) {
             {a.status === 'active' && a.type !== 'loan' && can('transactions.post') && (
               <Button onClick={() => setTransferring(true)}>Transfer</Button>
             )}
+            {a.status === 'active' &&
+              season?.payout === 'package' &&
+              season.status === 'paid_up' &&
+              season.collectionOpen &&
+              can('transactions.post') && (
+                <Button variant="primary" onClick={() => setAction('collect')}>
+                  Mark package collected
+                </Button>
+              )}
             {a.status === 'active' && can('transactions.post') && (
               <Button variant="primary" onClick={() => setPosting(true)}>
                 Post transaction
@@ -184,6 +208,7 @@ function AccountView({ account: a }: { account: Account }) {
       </header>
 
       {a.target && <GoalPanel account={a} target={a.target} />}
+      {season && <SeasonPanel season={season} />}
 
       {a.type === 'loan' && loan.data && (
         <Panel title="Loan summary" className="mb-6">
@@ -258,6 +283,64 @@ function AccountView({ account: a }: { account: Account }) {
       <CounterPostingDialog open={posting} onClose={() => setPosting(false)} account={a} />
       <TransferDialog open={transferring} onClose={() => setTransferring(false)} from={a} />
     </>
+  )
+}
+
+function SeasonPanel({ season: s }: { season: NonNullable<Account['season']> }) {
+  return (
+    <Panel title="This season" className="mb-6">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>
+            Paid <strong className="tabular">{formatNaira(s.amountPaid)}</strong> of{' '}
+            <span className="tabular">{formatNaira(s.target)}</span>
+          </span>
+          <Badge tone={SEASON_STATUS_TONES[s.status]}>{SEASON_STATUS_LABELS[s.status]}</Badge>
+        </div>
+        <ProgressBar value={s.amountPaid} max={s.target} label="Paid this season" />
+        <DescriptionList
+          columns={3}
+          items={[
+            {
+              label: s.payout === 'package' ? 'Package collection' : 'Payout',
+              value: `${s.collectionOpen ? 'Open since' : 'From'} ${formatDate(s.collectionDate)}`,
+            },
+            { label: 'Should have paid by today', value: <Money value={s.expected} /> },
+            {
+              label: 'Behind',
+              value:
+                s.behind > 0 ? (
+                  <span className="text-brick font-medium">
+                    <Money value={s.behind} />
+                  </span>
+                ) : (
+                  'No'
+                ),
+            },
+          ]}
+        />
+        {s.payout === 'package' && s.packageItems.length > 0 && (
+          <p className="text-ink-2 text-sm">
+            <span className="text-ink font-medium">Package: </span>
+            {s.packageItems.join(', ')}.
+          </p>
+        )}
+        {s.status === 'paid_up' && !s.collectionOpen && (
+          <p className="text-ink-2 text-sm">
+            Fully paid. The package can be collected from {formatDate(s.collectionDate)}.
+          </p>
+        )}
+        {s.collectionOpen &&
+          s.status !== 'paid_up' &&
+          s.status !== 'collected' &&
+          s.payout === 'package' && (
+            <p className="text-ink-2 text-sm">
+              Collection is open but this member hasn’t finished paying. Collect the rest first, or
+              refund what they paid as a withdrawal.
+            </p>
+          )}
+      </div>
+    </Panel>
   )
 }
 

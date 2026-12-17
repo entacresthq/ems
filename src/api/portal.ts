@@ -26,7 +26,27 @@ export interface PortalAccount {
     targetDate: string
     lockUntilReached: boolean
   } | null
-  thrift: { contribution: string; frequency: string; paid: number; length: number } | null
+  thrift: {
+    contribution: string
+    frequency: string
+    paid: number
+    length: number
+    /** Seasonal plans only (missing from older servers). */
+    season?: PortalSeason | null
+  } | null
+}
+
+/** A seasonal plan: everyone saves towards one collection date. Money as decimal strings. */
+export interface PortalSeason {
+  amountPaid: string
+  target: string
+  expected: string
+  behind: string
+  status: 'on_track' | 'behind' | 'paid_up' | 'collected'
+  collectionDate: string
+  collectionOpen: boolean
+  payout: 'cash' | 'package'
+  packageItems: string[]
 }
 
 export interface PortalScheduleRow {

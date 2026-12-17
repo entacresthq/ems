@@ -300,9 +300,14 @@ export function generateDb(now: Date = new Date(), seed = 20260925): MockDb {
     id: rng.uuid(),
     code,
     name,
+    kind: 'rotating',
     frequency,
     contributionAmount: naira(amount),
     cycleLength,
+    seasonStart: null,
+    collectionDate: null,
+    payout: 'cash',
+    packageItems: [],
     commission,
     allowedMisses: frequency === 'daily' ? 3 : 1,
     earlyWithdrawalAllowed: frequency === 'weekly',
@@ -316,6 +321,21 @@ export function generateDb(now: Date = new Date(), seed = 20260925): MockDb {
     plan('25', 'Daily ₦200', 'daily', 200, 31, { type: 'first_contribution' }, 'retired'),
   ]
   const activePlans = thriftPlans.filter((p) => p.status === 'active')
+  // A seasonal food-savings plan with no members yet (added after the plans customers join).
+  const year = Number(today.slice(0, 4))
+  thriftPlans.push({
+    ...plan('26', 'Food Savings Family', 'monthly', 10000, 12, { type: 'first_contribution' }),
+    kind: 'seasonal',
+    seasonStart: `${year}-01-01`,
+    collectionDate: `${year}-12-15`,
+    payout: 'package',
+    packageItems: [
+      '50kg bag of rice',
+      '25L vegetable oil',
+      '5 tubers of yam',
+      '1 carton of noodles',
+    ],
+  })
 
   const product = (
     code: string,

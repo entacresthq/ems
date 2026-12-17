@@ -9,6 +9,7 @@ export const SMS_TEMPLATE_KEYS = [
   'repayment_reminder',
   'arrears_reminder',
   'thrift_payout',
+  'package_collected',
   'login_otp',
 ] as const
 export type SmsTemplateKey = (typeof SMS_TEMPLATE_KEYS)[number]

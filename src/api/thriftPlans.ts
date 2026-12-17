@@ -1,13 +1,14 @@
 import { toDecimal } from '@/lib/money'
-import type { Id, Paginated, ThriftPlan, ThriftPlanInput } from '@/types'
+import type { Id, Paginated, SeasonSummary, ThriftPlan, ThriftPlanInput } from '@/types'
 import { api } from './client'
 import { decodePage } from './decode'
-import { decode, type WireThriftPlan } from './decoders'
+import { decode, type WireSeasonSummary, type WireThriftPlan } from './decoders'
 
 export const thriftPlanKeys = {
   all: ['thrift-plans'] as const,
   list: (status?: ThriftPlan['status']) =>
     [...thriftPlanKeys.all, 'list', status ?? 'all'] as const,
+  members: (id: Id) => [...thriftPlanKeys.all, 'members', id] as const,
 }
 
 function encode(input: Partial<ThriftPlanInput>) {
@@ -31,6 +32,10 @@ export const thriftPlansApi = {
   },
   async create(input: ThriftPlanInput): Promise<ThriftPlan> {
     return decode.thriftPlan(await api.post<WireThriftPlan>('/thrift-plans/', encode(input)))
+  },
+  /** A seasonal plan's members and where each stands. */
+  async members(id: Id): Promise<SeasonSummary> {
+    return decode.seasonSummary(await api.get<WireSeasonSummary>(`/thrift-plans/${id}/members/`))
   },
   async update(id: Id, input: Partial<ThriftPlanInput>): Promise<ThriftPlan> {
     return decode.thriftPlan(await api.patch<WireThriftPlan>(`/thrift-plans/${id}/`, encode(input)))

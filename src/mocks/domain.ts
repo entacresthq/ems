@@ -1,6 +1,15 @@
 import { formatDate, formatDateTime, todayIso, toIsoDate, toLagosIso } from '@/lib/dates'
 import { DEFAULT_ACCOUNT_NUMBER_FORMAT, formatAccountNumber, nextSerial } from '@/lib/accountNumber'
-import { buildSchedule, isOpen, respread, weekday, type Calendar } from '@/lib/loans'
+import {
+  addMonths,
+  buildSchedule,
+  isOpen,
+  nextOpenDay,
+  respread,
+  weekday,
+  type Calendar,
+} from '@/lib/loans'
+import { seasonDates } from '@/lib/thrift'
 import { formatNaira, kobo, ZERO, type Kobo } from '@/lib/money'
 import type {
   Account,
@@ -12,6 +21,7 @@ import type {
   PaymentMethod,
   Remittance,
   SavingsTarget,
+  SeasonProgress,
   SmsTemplateKey,
   TodayItem,
   Transaction,
@@ -347,26 +357,103 @@ export function reverse(original: Transaction, approver: StaffRecord, reason: st
   return reversal
 }
 
-/** Where a thrift account is in its cycle: contributions since the last payout. */
-export function thriftCycle(account: Account) {
+/**
+ * Where a thrift account is: contributions since the last payout. A seasonal plan counts the
+ * amount paid against the season's target (as services/thrift.py does on the server).
+ */
+export function thriftCycle(account: Account, today: string = todayIso()) {
   const plan = db().thriftPlans.find((p) => p.id === account.productId)
   let paid = 0
+  let amountPaid = 0
+  let lastPayout: Transaction | undefined
   // The list holds the newest first, so stop at the most recent payout.
   for (const t of db().transactions) {
     if (t.accountId !== account.id || t.status !== 'posted') continue
-    if (t.type === 'thrift_payout') break
-    if (t.type === 'thrift_contribution') paid++
+    if (t.type === 'thrift_payout') {
+      lastPayout = t
+      break
+    }
+    if (t.type === 'thrift_contribution') {
+      paid++
+      amountPaid += t.amount
+    }
   }
   const length = plan?.cycleLength ?? 0
-  return { plan, paid, length, complete: length > 0 && paid >= length }
+  if (!plan || plan.kind !== 'seasonal') {
+    return { plan, seasonal: false as const, paid, length, complete: length > 0 && paid >= length }
+  }
+  const target = kobo(plan.contributionAmount * plan.cycleLength)
+  const collected = Boolean(
+    lastPayout && plan.seasonStart && toIsoDate(new Date(lastPayout.createdAt)) >= plan.seasonStart,
+  )
+  if (collected) amountPaid = 0
+  const dueSoFar = seasonDates(plan).filter((d) => d <= today).length
+  const expected = kobo(Math.min(target, plan.contributionAmount * dueSoFar))
+  return {
+    plan,
+    seasonal: true as const,
+    paid: Math.floor(amountPaid / plan.contributionAmount),
+    length,
+    complete: amountPaid >= target,
+    amountPaid: kobo(amountPaid),
+    target,
+    expected,
+    behind: kobo(Math.max(0, expected - amountPaid)),
+    collected,
+    collectionOpen: today >= plan.collectionDate!,
+  }
+}
+
+/** The seasonal figures for a reply, or null for a rotating plan. */
+export function seasonOf(account: Account): SeasonProgress | null {
+  if (account.type !== 'thrift') return null
+  const c = thriftCycle(account)
+  if (!c.seasonal) return null
+  return {
+    amountPaid: c.amountPaid,
+    target: c.target,
+    expected: c.expected,
+    behind: c.behind,
+    status: c.collected
+      ? 'collected'
+      : c.complete
+        ? 'paid_up'
+        : c.behind > 0
+          ? 'behind'
+          : 'on_track',
+    collectionDate: c.plan.collectionDate!,
+    collectionOpen: c.collectionOpen,
+    payout: c.plan.payout,
+    packageItems: c.plan.packageItems,
+  }
 }
 
 /** Why money can't come out of this thrift account now, or null if it can. */
 export function thriftWithdrawalProblem(account: Account): string | null {
   if (account.type !== 'thrift') return null
-  const { plan, paid, length, complete } = thriftCycle(account)
-  if (complete || plan?.earlyWithdrawalAllowed) return null
-  return `This ${plan?.name ?? 'thrift'} cycle has ${paid} of ${length} contributions, and the plan doesn’t allow withdrawals before the cycle ends. Allow early withdrawal on the plan, or pay out once the cycle is complete.`
+  const c = thriftCycle(account)
+  const { plan } = c
+  if (plan?.earlyWithdrawalAllowed) return null
+  if (c.seasonal) {
+    if (c.collectionOpen) return null
+    return `${c.plan.name} is collected from ${formatDate(c.plan.collectionDate!)}, and the plan doesn’t allow withdrawals before then. Allow early withdrawal on the plan to refund a member now.`
+  }
+  if (c.complete) return null
+  return `This ${plan?.name ?? 'thrift'} cycle has ${c.paid} of ${c.length} contributions, and the plan doesn’t allow withdrawals before the cycle ends. Allow early withdrawal on the plan, or pay out once the cycle is complete.`
+}
+
+/** Why this member can't collect their package now, or null if they can. */
+export function packageProblem(account: Account): string | null {
+  const c = thriftCycle(account)
+  if (account.type !== 'thrift' || !c.seasonal || c.plan.payout !== 'package')
+    return 'Only members of a seasonal plan with a package collect one.'
+  if (account.status !== 'active') return `Account ${account.accountNumber} is ${account.status}.`
+  if (c.collected)
+    return `${account.customerName} has already collected the ${c.plan.name} package this season.`
+  if (!c.collectionOpen) return `Packages are collected from ${formatDate(c.plan.collectionDate!)}.`
+  if (!c.complete)
+    return `${account.customerName} has paid ${formatNaira(c.amountPaid)} of ${formatNaira(c.target)}. Collect the remaining ${formatNaira(kobo(c.target - c.amountPaid))} first, or refund what was paid.`
+  return null
 }
 
 /** What a withdrawal of `amount` from this account costs under the current Settings. */
@@ -698,6 +785,11 @@ export function openAccount(
   const branch = data.branches.find((b) => b.id === customer.branchId)!
   const plan = type === 'thrift' ? data.thriftPlans.find((p) => p.id === thriftPlanId) : undefined
   if (type === 'thrift' && !plan) throw new DomainError('Choose a thrift plan.', 'thriftPlanId')
+  if (plan?.kind === 'seasonal' && plan.collectionDate && todayIso() >= plan.collectionDate)
+    throw new DomainError(
+      `The ${plan.name} season has ended. Set the next season's dates on the plan before members join.`,
+      'thriftPlanId',
+    )
   const account: Account = {
     id: newId(),
     accountNumber: nextAccountNumber(
@@ -836,7 +928,9 @@ export function disburseLoan(loan: LoanRecord, cashier: StaffRecord, method: Pay
       channel: 'counter',
       postedBy: cashier,
       paymentMethod: method,
-      narration: bnpl ? 'Collected from the customer at purchase' : 'Paid by the customer at payout',
+      narration: bnpl
+        ? 'Collected from the customer at purchase'
+        : 'Paid by the customer at payout',
     })
   }
   current(loan)
@@ -892,6 +986,19 @@ function collectedOn(accountId: string, day: string): Kobo {
   )
 }
 
+/**
+ * Whether a thrift contribution falls due on `day`: every open day; weekly on the anchor's
+ * weekday; monthly on the anchor's day of the month, moved to the next open day if closed.
+ */
+function thriftDueOn(frequency: string, anchor: string, day: string, cal: Calendar): boolean {
+  if (frequency === 'daily') return true
+  if (frequency === 'weekly') return weekday(day) === (weekday(anchor) || 1)
+  const [ay, am] = anchor.split('-').map(Number) as [number, number]
+  const [dy, dm] = day.split('-').map(Number) as [number, number]
+  const months = (dy - ay) * 12 + dm - am
+  return [months, months - 1].some((k) => k >= 0 && nextOpenDay(addMonths(anchor, k), cal) === day)
+}
+
 function dueForAccount(account: Account, day: string): Due | null {
   // A loan paid off today closes, but its last installment was still due today.
   const closedToday =
@@ -902,15 +1009,29 @@ function dueForAccount(account: Account, day: string): Due | null {
   if (account.type === 'thrift') {
     const plan = db().thriftPlans.find((p) => p.id === account.productId)
     if (!plan || !isOpen(day, cal)) return null
-    const payDay = weekday(account.openedAt.slice(0, 10)) || 1
-    if (plan.frequency === 'weekly' && weekday(day) !== payDay) return null
+    const seasonal = plan.kind === 'seasonal'
+    if (seasonal && !(plan.seasonStart! <= day && day < plan.collectionDate!)) return null
+    const anchor = seasonal ? plan.seasonStart! : account.openedAt.slice(0, 10)
+    if (!thriftDueOn(plan.frequency, anchor, day, cal)) return null
+    let amountDue = plan.contributionAmount
+    let arrears = ZERO
+    if (seasonal) {
+      const c = thriftCycle(account, day)
+      if (!c.seasonal || c.collected) return null
+      // Where the member stood before today's collections: what brings them up to date.
+      const paidBefore = c.amountPaid - collectedToday
+      const catchUp = Math.min(Math.max(0, c.expected - paidBefore), c.target - paidBefore)
+      if (catchUp <= 0 && collectedToday === 0) return null
+      amountDue = kobo(Math.min(plan.contributionAmount, Math.max(0, catchUp)))
+      arrears = kobo(Math.max(0, catchUp - amountDue))
+    }
     return {
       accountId: account.id,
       accountNumber: account.accountNumber,
       kind: 'thrift',
       productName: plan.name,
-      amountDue: plan.contributionAmount,
-      arrears: ZERO,
+      amountDue,
+      arrears,
       collectedToday,
     }
   }

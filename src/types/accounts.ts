@@ -2,7 +2,13 @@ import type { Kobo } from '@/lib/money'
 import type { GeoPoint, Id, IsoDate, IsoDateTime, ListParams } from './common'
 import type { LoanEligibilityPolicy } from './admin'
 import type { CustomerStatus, Guarantor } from './customer'
-import type { InterestBasis, InterestMethod, LoanKind, RepaymentFrequency } from './products'
+import type {
+  InterestBasis,
+  InterestMethod,
+  LoanKind,
+  RepaymentFrequency,
+  SeasonProgress,
+} from './products'
 
 export type AccountType = 'savings' | 'target' | 'thrift' | 'loan'
 export type AccountStatus = 'active' | 'dormant' | 'frozen' | 'closed'
@@ -37,6 +43,8 @@ export interface Account {
   lastTransactionAt: IsoDateTime | null
   /** Only on target savings accounts. */
   target: SavingsTarget | null
+  /** Seasonal thrift accounts, on the account's own page only. */
+  season?: SeasonProgress | null
 }
 
 export interface AccountListParams extends ListParams {

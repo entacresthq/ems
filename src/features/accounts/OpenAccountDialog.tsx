@@ -14,6 +14,7 @@ import { useThriftPlans } from '@/features/shared/lookups'
 import { formatNaira, type Kobo } from '@/lib/money'
 import { todayIso } from '@/lib/dates'
 import type { Customer } from '@/types'
+import { planLength, planSchedule } from '@/lib/thrift'
 
 export function OpenAccountDialog({
   open,
@@ -136,14 +137,14 @@ export function OpenAccountDialog({
               <option value="">{plans.isPending ? 'Loading plans…' : 'Choose…'}</option>
               {plans.data?.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} · {p.cycleLength} {p.frequency === 'daily' ? 'days' : 'weeks'}
+                  {p.name} · {planLength(p)}
                 </option>
               ))}
             </Select>
             {plan && (
               <p className="text-ink-2 text-sm">
-                The officer collects {formatNaira(plan.contributionAmount)}{' '}
-                {plan.frequency === 'daily' ? 'every working day' : 'once a week'}.{' '}
+                The member pays {formatNaira(plan.contributionAmount)} {planSchedule(plan)}.{' '}
+                {plan.kind === 'seasonal' && 'Members who join late pay what they missed. '}
                 {plan.commission.type === 'first_contribution'
                   ? 'The first contribution of each cycle is the collection fee.'
                   : plan.commission.type === 'percentage'

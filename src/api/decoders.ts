@@ -17,6 +17,8 @@ import type {
   Loan,
   Portfolio,
   Remittance,
+  SeasonProgress,
+  SeasonSummary,
   ThriftPlan,
   Transaction,
 } from '@/types'
@@ -31,6 +33,24 @@ export const decode = {
   account: (w: WireAccount): Account => ({
     ...decodeMoney<Account>(w as unknown as Wire<Account>, ['balance']),
     target: w.target ? { ...w.target, targetAmount: money(w.target.targetAmount) } : null,
+    ...(w.season !== undefined ? { season: w.season ? decode.season(w.season) : null } : {}),
+  }),
+  season: (w: WireSeason): SeasonProgress =>
+    decodeMoney<SeasonProgress>(w as unknown as Wire<SeasonProgress>, [
+      'amountPaid',
+      'target',
+      'expected',
+      'behind',
+    ]),
+  seasonSummary: (w: WireSeasonSummary): SeasonSummary => ({
+    plan: decode.thriftPlan(w.plan),
+    target: money(w.target),
+    totals: { ...w.totals, saved: money(w.totals.saved) },
+    members: w.members.map((m) => ({
+      ...m,
+      balance: money(m.balance),
+      season: m.season ? decode.season(m.season) : null,
+    })),
   }),
   transaction: (w: Wire<Transaction>) => decodeMoney<Transaction>(w, ['amount', 'balanceAfter']),
   loan: (w: WireLoan): Loan =>
@@ -133,8 +153,24 @@ export type WireLoan = Omit<Wire<Loan>, 'collateral' | 'eligibility'> & {
 }
 export type WireLoanDetail = WireLoan & { schedule: Wire<LoanScheduleRow>[] }
 
-export type WireAccount = Omit<Wire<Account>, 'target'> & {
+export type WireAccount = Omit<Wire<Account>, 'target' | 'season'> & {
   target: (Omit<NonNullable<Account['target']>, 'targetAmount'> & { targetAmount: string }) | null
+  season?: WireSeason | null
+}
+export type WireSeason = Omit<SeasonProgress, 'amountPaid' | 'target' | 'expected' | 'behind'> & {
+  amountPaid: string
+  target: string
+  expected: string
+  behind: string
+}
+export type WireSeasonSummary = {
+  plan: WireThriftPlan
+  target: string
+  members: (Omit<SeasonSummary['members'][number], 'balance' | 'season'> & {
+    balance: string
+    season: WireSeason | null
+  })[]
+  totals: Omit<SeasonSummary['totals'], 'saved'> & { saved: string }
 }
 
 export type WireLoanProduct = Omit<
