@@ -97,6 +97,16 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
   const officers = useOfficers(branchId || null, Boolean(branchId))
   const areas = scope.branches.find((b) => b.id === branchId)?.areas ?? []
 
+  // With one branch or one officer to choose from, choose it.
+  useEffect(() => {
+    if (!editing && !branchId && scope.branches.length === 1)
+      setValue('branchId', scope.branches[0]!.id)
+  }, [editing, branchId, scope.branches, setValue])
+  useEffect(() => {
+    const active = officers.data?.filter((o) => o.status === 'active') ?? []
+    if (!editing && !watch('officerId') && active.length === 1) setValue('officerId', active[0]!.id)
+  }, [officers.data, editing, setValue, watch])
+
   // Changing branch clears choices that belonged to the old branch.
   useEffect(() => {
     if (editing) return
@@ -139,6 +149,10 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null)
+    if (!editing && areas.length > 0 && !values.area) {
+      setError('area', { message: 'Choose the collection area.' })
+      return
+    }
     try {
       const { saved, failed } = await save.mutateAsync(values)
       await queryClient.invalidateQueries({ queryKey: customerKeys.all })
@@ -289,6 +303,7 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
               label="Branch"
               error={err('branchId')}
               {...register('branchId', { onChange: () => setValue('area', '') })}
+              value={branchId}
             >
               <option value="">Choose…</option>
               {scope.branches.map((b) => (
@@ -313,10 +328,18 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
           <Select
             label="Collection area"
             error={err('area')}
-            disabled={!branchId}
+            disabled={!branchId || areas.length === 0}
+            optional={Boolean(branchId) && areas.length === 0}
+            hint={
+              branchId && areas.length === 0
+                ? 'This branch has no collection areas. Add them under Administration → Branches.'
+                : undefined
+            }
             {...register('area')}
           >
-            <option value="">{branchId ? 'Choose…' : 'Choose a branch first'}</option>
+            <option value="">
+              {!branchId ? 'Choose a branch first' : areas.length ? 'Choose…' : 'No areas'}
+            </option>
             {areas.map((a) => (
               <option key={a} value={a}>
                 {a}
@@ -337,6 +360,7 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
               error={err('officerId')}
               disabled={!branchId || officers.isPending}
               {...register('officerId')}
+              value={watch('officerId')}
             >
               <option value="">{officers.isPending ? 'Loading officers…' : 'Choose…'}</option>
               {officers.data

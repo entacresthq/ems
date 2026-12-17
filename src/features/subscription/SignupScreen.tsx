@@ -55,8 +55,9 @@ function Ready({ trialEndsAt, email }: { trialEndsAt: string | null; email: stri
           {trialEndsAt && <> Your free trial runs until {formatDate(trialEndsAt)}.</>}
         </p>
         <p className="text-ink-2">
-          Next, add your branches, then your staff, thrift plans and loan products. You’ll find them
-          under Administration and Lending.
+          Next, set up your thrift plans and register your customers. Branches and staff can come
+          later: until you add them, customers are registered at head office and you look after them
+          yourself.
         </p>
         <div>
           <Link

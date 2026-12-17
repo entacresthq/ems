@@ -868,6 +868,8 @@ const SAMPLE: Record<string, string> = {
   '{days_late}': '9',
   '{arrears}': '₦17,500.02',
   '{code}': '123456',
+  '{plan_name}': 'Food Savings Family 2026',
+  '{link}': 'ems.entacrest.com/c/8fK2qLm',
 }
 
 function SmsForm({ s }: { s: BusinessSettings }) {
@@ -877,10 +879,10 @@ function SmsForm({ s }: { s: BusinessSettings }) {
     <div className="flex flex-col gap-4">
       {formError && <Alert tone="danger">{formError}</Alert>}
       {templates.map((t, i) => {
-        const preview = Object.entries(SAMPLE).reduce(
-          (text, [k, v]) => text.replaceAll(k, v),
-          t.body,
-        )
+        const preview = Object.entries({
+          ...SAMPLE,
+          '{business_name}': s.businessName || 'Your business',
+        }).reduce((text, [k, v]) => text.replaceAll(k, v), t.body)
         const parts = preview.length <= 160 ? 1 : Math.ceil(preview.length / 153)
         return (
           <Panel

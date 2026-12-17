@@ -39,8 +39,12 @@ export function BranchScopeProvider({ children }: { children: ReactNode }) {
     queryFn: () => branchesApi.list(),
     staleTime: 10 * 60_000,
   })
-  // Operational branches only: headquarters has no customers to filter by.
-  const branches = useMemo(() => (data?.results ?? []).filter((b) => b.kind === 'branch'), [data])
+  // Operational branches. A business without any keeps its customers at headquarters.
+  const branches = useMemo(() => {
+    const all = data?.results ?? []
+    const operational = all.filter((b) => b.kind === 'branch')
+    return operational.length ? operational : all.filter((b) => b.kind === 'headquarters')
+  }, [data])
 
   // Ignore a remembered branch that no longer exists.
   const validSelected =

@@ -45,7 +45,8 @@ export const customerSchema = z
       }),
     bvn: optionalBvn,
     address: required('Enter the home or shop address.'),
-    area: required('Choose the collection area.'),
+    // Required only where the branch has collection areas (checked by the form).
+    area: z.string().trim(),
     occupation: required('Enter what the customer does for a living.'),
     branchId: required('Choose a branch.'),
     officerId: required('Choose the officer who will collect from this customer.'),

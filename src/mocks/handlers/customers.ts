@@ -38,7 +38,10 @@ function validateCustomer(body: Partial<CustomerInput>, existingId: string | nul
   need('firstName', 'Enter the first name.')
   need('lastName', 'Enter the last name.')
   need('address', 'Enter the home or shop address.')
-  need('area', 'Choose the collection area.')
+  const branchOf = existingId
+    ? db().branches.find((x) => x.id === db().customers.find((c) => c.id === existingId)?.branchId)
+    : null
+  if (!(branchOf && branchOf.areas.length === 0)) need('area', 'Choose the collection area.')
   need('occupation', 'Enter what the customer does for a living.')
   if (body.gender !== 'female' && body.gender !== 'male') errors.gender = ['Choose female or male.']
 
@@ -135,17 +138,41 @@ function validateCustomer(body: Partial<CustomerInput>, existingId: string | nul
   }
 }
 
+/** Where customers can be registered: the branches, or headquarters while there are none. */
+export function customerBranches() {
+  const branches = db().branches.filter((b) => b.kind === 'branch')
+  return branches.length ? branches : db().branches.filter((b) => b.kind === 'headquarters')
+}
+
+export const hasOfficers = (branchId: string) =>
+  db().staff.some(
+    (s) => s.role === 'account_officer' && s.branchId === branchId && s.status === 'active',
+  )
+
+/** An account officer of the branch, or the MD while the branch has no active officers. */
+function mayLookAfter(officer: StaffRecord, branchId: string) {
+  if (officer.role === 'account_officer') return officer.branchId === branchId
+  return officer.role === 'md' && !hasOfficers(branchId)
+}
+
 function assignment(staff: StaffRecord, body: Partial<CustomerInput>, errors: Errors) {
   // Officers always register customers for themselves in their own branch.
   if (staff.role === 'account_officer') return { branchId: staff.branchId!, officer: staff }
   const branchId = can(staff, 'branches.all') ? text(body.branchId) : staff.branchId!
-  const branch = db().branches.find((b) => b.id === branchId && b.kind === 'branch')
-  if (!branch) errors.branchId = ['Choose a branch. Customers can’t be registered at headquarters.']
-  const officer = db().staff.find((s) => s.id === body.officerId && s.role === 'account_officer')
+  const branch = customerBranches().find((b) => b.id === branchId)
+  if (!branch) errors.branchId = ['Choose a branch.']
+  else if (branch.areas.length === 0) delete errors.area // no collection areas to choose from
+  const officer = db().staff.find(
+    (s) => s.id === body.officerId && (s.role === 'account_officer' || s.role === 'md'),
+  )
   if (!officer)
     errors.officerId = ['Choose the account officer who will collect from this customer.']
-  else if (officer.branchId !== branchId)
-    errors.officerId = ['This officer works in a different branch.']
+  else if (branch && !mayLookAfter(officer, branchId))
+    errors.officerId = [
+      officer.role === 'md'
+        ? `${staffName(officer)} can look after customers only while ${branch.name} has no account officers. Choose one of its officers.`
+        : 'This officer works in a different branch.',
+    ]
   else if (officer.status !== 'active')
     errors.officerId = [`${staffName(officer)} is ${officer.status}. Choose an active officer.`]
   return { branchId, officer }

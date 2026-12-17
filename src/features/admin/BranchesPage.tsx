@@ -46,7 +46,7 @@ export function BranchesPage() {
       id: 'areas',
       header: 'Areas',
       align: 'right',
-      cell: (b) => (b.kind === 'headquarters' ? '—' : b.areas.length),
+      cell: (b) => (b.kind === 'headquarters' && b.areas.length === 0 ? '—' : b.areas.length),
     },
     { id: 'staff', header: 'Staff', align: 'right', cell: (b) => b.staffCount },
     { id: 'customers', header: 'Customers', align: 'right', cell: (b) => b.customerCount },
@@ -108,13 +108,22 @@ function BranchDialog({ branch, onClose }: { branch: Branch | null; onClose: () 
   const [busy, setBusy] = useState(false)
   const queryClient = useQueryClient()
   const toast = useToast()
-  // Headquarters is run by the general manager and holds no collection areas.
+  // Headquarters is run by the general manager (or the MD, who runs it from sign-up).
   const isHq = branch?.kind === 'headquarters'
   const managerRole = isHq ? 'general_manager' : 'branch_manager'
   const managers = useQuery({
     queryKey: staffKeys.list({ role: managerRole, pageSize: 100 }),
     queryFn: () => staffApi.list({ role: managerRole, pageSize: 100 }),
   })
+  const directors = useQuery({
+    queryKey: staffKeys.list({ role: 'md', pageSize: 100 }),
+    queryFn: () => staffApi.list({ role: 'md', pageSize: 100 }),
+    enabled: isHq,
+  })
+  const managerOptions = [
+    ...(isHq ? (directors.data?.results ?? []) : []),
+    ...(managers.data?.results ?? []),
+  ]
   const set =
     (k: keyof BranchInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
       setV((x) => ({ ...x, [k]: e.target.value || (k === 'managerId' ? null : '') }))
@@ -204,61 +213,62 @@ function BranchDialog({ branch, onClose }: { branch: Branch | null; onClose: () 
           error={errors.managerId}
         >
           <option value="">No manager yet</option>
-          {managers.data?.results.map((m) => (
+          {managerOptions.map((m) => (
             <option key={m.id} value={m.id}>
               {m.firstName} {m.lastName} ({m.branchName ?? 'head office'})
             </option>
           ))}
         </Select>
-        {isHq ? (
+        {isHq && (
           <Alert tone="info" className="sm:col-span-2">
-            Headquarters oversees every branch. It has no collection areas or customers and can’t be
-            closed.
+            Headquarters oversees every branch and can’t be closed. Until you add a branch, your
+            customers are registered here, so collection areas are optional.
           </Alert>
-        ) : (
-          <div className="sm:col-span-2">
-            <p className="mb-1.5 text-sm font-medium">Collection areas</p>
-            <ul className="mb-2 flex flex-wrap gap-2">
-              {v.areas.map((a) => (
-                <li
-                  key={a}
-                  className="bg-ink-tint inline-flex items-center gap-1 rounded-sm py-1 pr-1 pl-2.5 text-sm"
-                >
-                  {a}
-                  <button
-                    type="button"
-                    onClick={() => setV((x) => ({ ...x, areas: x.areas.filter((y) => y !== a) }))}
-                    className="hover:bg-rule rounded p-0.5"
-                    aria-label={`Remove ${a}`}
-                  >
-                    <X className="size-3.5" aria-hidden />
-                  </button>
-                </li>
-              ))}
-              {v.areas.length === 0 && <li className="text-ink-2 text-sm">None yet.</li>}
-            </ul>
-            <div className="flex items-end gap-2">
-              <TextInput
-                label="Add an area"
-                hideLabel
-                placeholder="e.g. Egbeda Market"
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addArea()
-                  }
-                }}
-                containerClassName="flex-1"
-              />
-              <Button onClick={addArea} disabled={!area.trim()}>
-                Add area
-              </Button>
-            </div>
-            {errors.areas && <p className="text-brick mt-1 text-sm font-medium">{errors.areas}</p>}
-          </div>
         )}
+        <div className="sm:col-span-2">
+          <p className="mb-1.5 text-sm font-medium">
+            Collection areas{isHq && <span className="text-ink-2 font-normal"> (optional)</span>}
+          </p>
+          <ul className="mb-2 flex flex-wrap gap-2">
+            {v.areas.map((a) => (
+              <li
+                key={a}
+                className="bg-ink-tint inline-flex items-center gap-1 rounded-sm py-1 pr-1 pl-2.5 text-sm"
+              >
+                {a}
+                <button
+                  type="button"
+                  onClick={() => setV((x) => ({ ...x, areas: x.areas.filter((y) => y !== a) }))}
+                  className="hover:bg-rule rounded p-0.5"
+                  aria-label={`Remove ${a}`}
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              </li>
+            ))}
+            {v.areas.length === 0 && <li className="text-ink-2 text-sm">None yet.</li>}
+          </ul>
+          <div className="flex items-end gap-2">
+            <TextInput
+              label="Add an area"
+              hideLabel
+              placeholder="e.g. Egbeda Market"
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addArea()
+                }
+              }}
+              containerClassName="flex-1"
+            />
+            <Button onClick={addArea} disabled={!area.trim()}>
+              Add area
+            </Button>
+          </div>
+          {errors.areas && <p className="text-brick mt-1 text-sm font-medium">{errors.areas}</p>}
+        </div>
         {branch && !isHq && (
           <Select label="Status" value={v.status} onChange={set('status')} error={errors.status}>
             <option value="active">Active</option>

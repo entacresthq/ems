@@ -1,3 +1,4 @@
+import { customerBranches, hasOfficers } from './customers'
 import { delay, http } from 'msw'
 import type { OfficerOption } from '@/types'
 import { db } from '../db'
@@ -71,13 +72,22 @@ export const organisationHandlers = [
     const staff = authenticate(request)
     if (staff instanceof Response) return staff
     if (staff.role === 'account_officer') return forbidden()
-    const branch = param(request, 'branch')
+    const branch = can(staff, 'branches.all') ? param(request, 'branch') : staff.branchId
+    // The MD appears when they look after customers, or can (a branch without officers).
+    const mdIds = new Set(
+      db()
+        .customers.filter((c) => !branch || c.branchId === branch)
+        .map((c) => c.officerId)
+        .filter((id) => db().staff.some((s) => s.id === id && s.role === 'md')),
+    )
+    if (branch && customerBranches().some((b) => b.id === branch) && !hasOfficers(branch))
+      db()
+        .staff.filter((s) => s.role === 'md' && s.status === 'active')
+        .forEach((s) => mdIds.add(s.id))
     const rows: OfficerOption[] = db()
-      .staff.filter((s) => s.role === 'account_officer')
-      .filter((s) =>
-        can(staff, 'branches.all')
-          ? !branch || s.branchId === branch
-          : s.branchId === staff.branchId,
+      .staff.filter(
+        (s) =>
+          (s.role === 'account_officer' && (!branch || s.branchId === branch)) || mdIds.has(s.id),
       )
       .map((s) => ({
         id: s.id,

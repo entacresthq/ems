@@ -760,12 +760,13 @@ async function saveBranch(request: Request, id: string | null) {
   const areas = (Array.isArray(pick('areas')) ? (pick('areas') as unknown[]) : [])
     .map(text)
     .filter(Boolean)
-  // Headquarters collects from no one, so it has no areas.
+  // Areas are optional at headquarters: it only has customers while there are no branches.
   if (!isHq && areas.length === 0) errors.areas = ['Add at least one collection area.']
   const managerId = (pick('managerId') as string | null) || null
   const manager = managerId ? db().staff.find((s) => s.id === managerId) : null
-  const managerRole = isHq ? 'general_manager' : 'branch_manager'
-  if (managerId && (!manager || manager.role !== managerRole))
+  // Sign-up makes the MD head office's manager, so the MD may keep that place.
+  const managerRoles = isHq ? ['general_manager', 'md'] : ['branch_manager']
+  if (managerId && (!manager || !managerRoles.includes(manager.role)))
     errors.managerId = [isHq ? 'Choose a general manager.' : 'Choose a branch manager.']
   const status = pick('status') ?? 'active'
   if (status !== 'active' && status !== 'inactive') errors.status = ['Choose active or inactive.']
@@ -783,7 +784,7 @@ async function saveBranch(request: Request, id: string | null) {
     code,
     address,
     phone: phone!,
-    areas: isHq ? [] : [...new Set(areas)],
+    areas: [...new Set(areas)],
     managerId,
     managerName: manager ? staffName(manager) : null,
     status: status as 'active' | 'inactive',
