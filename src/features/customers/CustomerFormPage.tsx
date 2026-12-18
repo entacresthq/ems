@@ -161,18 +161,25 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
   useEffect(() => {
     if (loanErrors) setLoanOpen(true)
   }, [loanErrors])
-  // One branch, no areas and one officer: nothing to choose, so show a line instead of boxes.
+  // Branch, area and officer show as one line with a link to change them when there is nothing
+  // to choose (one branch, no areas, one officer) or when editing, where they rarely change.
   const [assignOpen, setAssignOpen] = useState(false)
   const officerId = watch('officerId')
-  const simpleAssignment =
-    !editing &&
-    !assignOpen &&
-    scope.branches.length === 1 &&
-    areas.length === 0 &&
-    activeOfficers.length === 1 &&
-    officerId === activeOfficers[0]!.id &&
-    !errors.branchId &&
-    !errors.officerId
+  const area = watch('area')
+  const assignment: { branch: string; area: string; officer: string } | null = assignOpen
+    ? null
+    : editing
+      ? errors.area
+        ? null
+        : { branch: customer.branchName, area, officer: customer.officerName }
+      : scope.branches.length === 1 &&
+          areas.length === 0 &&
+          activeOfficers.length === 1 &&
+          officerId === activeOfficers[0]!.id &&
+          !errors.branchId &&
+          !errors.officerId
+        ? { branch: scope.branches[0]!.name, area: '', officer: activeOfficers[0]!.name }
+        : null
 
   // With one branch or one officer to choose from, choose it.
   useEffect(() => {
@@ -369,19 +376,29 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
             error={err('address')}
             {...register('address')}
           />
-          {simpleAssignment ? (
-            <p className="text-ink-2 text-sm sm:col-span-2">
-              Registered at <span className="text-ink font-medium">{scope.branches[0]!.name}</span>,
-              looked after by{' '}
-              <span className="text-ink font-medium">{activeOfficers[0]!.name}</span>.{' '}
+          {assignment ? (
+            <div className="text-ink-2 flex flex-col gap-1 text-sm sm:col-span-2">
+              <p>
+                Registered at <span className="text-ink font-medium">{assignment.branch}</span>
+                {assignment.area && (
+                  <>
+                    {' '}
+                    in <span className="text-ink font-medium">{assignment.area}</span>
+                  </>
+                )}
+                , looked after by <span className="text-ink font-medium">{assignment.officer}</span>
+                .
+              </p>
               <button
                 type="button"
-                className="text-ink font-medium underline underline-offset-2"
+                className="text-ink self-start font-medium underline underline-offset-2"
                 onClick={() => setAssignOpen(true)}
               >
-                Change
+                {editing
+                  ? 'Change the collection area or account officer'
+                  : 'Change the branch or account officer'}
               </button>
-            </p>
+            </div>
           ) : (
             <>
               {scope.canSwitch && !editing ? (

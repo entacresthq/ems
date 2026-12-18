@@ -82,5 +82,15 @@ describe('add a customer', { timeout: 60_000 }, () => {
 
     expect(await screen.findByText('Amaka Obi added')).toBeInTheDocument()
     expect(router.state.location.pathname).toMatch(/^\/customers\/[^/]+$/)
+
+    // Editing: branch, area and officer stay folded into a line until asked for.
+    await router.navigate(`${router.state.location.pathname}/edit`)
+    const change = await screen.findByRole('button', {
+      name: 'Change the collection area or account officer',
+    })
+    expect(screen.getByText(/Registered at/)).toHaveTextContent(/looked after by/)
+    expect(screen.queryByLabelText('Account officer')).not.toBeInTheDocument()
+    await user.click(change)
+    expect(screen.getByLabelText('Account officer')).toBeInTheDocument()
   })
 })
