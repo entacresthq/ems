@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
-import { formatDate, formatDateTime, toLagosIso, todayIso } from '@/lib/dates'
+import { formatDateTime, toLagosIso, todayIso } from '@/lib/dates'
 import { formatNaira, kobo, ZERO, type Kobo } from '@/lib/money'
 import type { CounterPostingRequest, Transaction, TransactionType } from '@/types'
 import {
@@ -25,6 +25,7 @@ import {
   releaseRejected,
   remittanceRow,
   staffName,
+  targetLockProblem,
   thriftWithdrawalProblem,
   withdrawalChargeOn,
 } from '../domain'
@@ -167,14 +168,10 @@ export const operationHandlers = [
       const thriftProblem = thriftWithdrawalProblem(account)
       if (thriftProblem) return badRequest(thriftProblem, 'thrift_cycle_open')
     }
-    if (type === 'withdrawal' && account.target?.lockUntilReached) {
+    if (type === 'withdrawal') {
       // A locked goal opens once enough is saved or the target date has come.
-      const reached = account.balance >= account.target.targetAmount
-      if (!reached && todayIso() < account.target.targetDate) {
-        return badRequest(
-          `This account is locked until the goal "${account.target.goalName}" is reached (${formatNaira(account.target.targetAmount)}) or ${formatDate(account.target.targetDate)}.`,
-        )
-      }
+      const locked = targetLockProblem(account)
+      if (locked) return badRequest(locked)
     }
     if (type === 'loan_repayment') {
       const loan = loanForAccount(account.id)

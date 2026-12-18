@@ -17,6 +17,7 @@ import type {
   Role,
   Staff,
   StaffStatus,
+  TargetPlan,
   ThriftPlan,
   Transaction,
   TransactionType,
@@ -89,6 +90,7 @@ export interface MockDb {
   staff: StaffRecord[]
   customers: Customer[]
   thriftPlans: ThriftPlan[]
+  targetPlans: TargetPlan[]
   loanProducts: LoanProduct[]
   accounts: Account[]
   loans: LoanRecord[]
@@ -1252,6 +1254,7 @@ export function generateDb(now: Date = new Date(), seed = 20260925): MockDb {
     staff,
     customers,
     thriftPlans,
+    targetPlans: [],
     loanProducts: loanProducts.map(({ tenors: _tenors, ...rest }) => rest),
     accounts,
     loans,

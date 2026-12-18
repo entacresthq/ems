@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { SegmentedControl } from '@/components/ui/Tabs'
 import { useToast } from '@/components/ui/Toast'
-import { useThriftPlans } from '@/features/shared/lookups'
+import { useTargetPlans, useThriftPlans } from '@/features/shared/lookups'
 import { formatNaira, type Kobo } from '@/lib/money'
-import { todayIso } from '@/lib/dates'
+import { formatDate, todayIso } from '@/lib/dates'
 import type { Customer } from '@/types'
 import { planLength, planSchedule } from '@/lib/thrift'
 
@@ -31,6 +31,8 @@ export function OpenAccountDialog({
   const [targetAmount, setTargetAmount] = useState<Kobo | null>(null)
   const [targetDate, setTargetDate] = useState('')
   const [lock, setLock] = useState(true)
+  // A target plan's id, or 'custom' for the customer's own goal.
+  const [targetChoice, setTargetChoice] = useState('')
   const [errors, setErrors] = useState<Record<string, string | undefined>>({})
   const [busy, setBusy] = useState(false)
   const plans = useThriftPlans('active')
@@ -38,13 +40,21 @@ export function OpenAccountDialog({
   const toast = useToast()
   const navigate = useNavigate()
   const plan = plans.data?.find((p) => p.id === planId)
+  const targetPlans = useTargetPlans('active')
+  const hasTargetPlans = (targetPlans.data?.length ?? 0) > 0
+  const custom = targetChoice === 'custom' || (targetPlans.isSuccess && !hasTargetPlans)
+  const targetPlan = targetPlans.data?.find((p) => p.id === targetChoice)
 
   const submit = async () => {
     if (type === 'thrift' && !planId) {
       setErrors({ plan: 'Choose the thrift plan the customer is joining.' })
       return
     }
-    if (type === 'target') {
+    if (type === 'target' && !custom && !targetPlan) {
+      setErrors({ targetPlan: 'Choose the plan the customer is joining, or a custom goal.' })
+      return
+    }
+    if (type === 'target' && custom) {
       const next: Record<string, string> = {}
       if (goalName.trim().length < 3) next.goalName = 'Say what the customer is saving for.'
       if (!targetAmount) next.targetAmount = 'Enter the amount the customer wants to save.'
@@ -62,7 +72,8 @@ export function OpenAccountDialog({
         customerId: customer.id,
         type,
         thriftPlanId: type === 'thrift' ? planId : null,
-        ...(type === 'target'
+        ...(type === 'target' && !custom ? { targetPlanId: targetChoice } : {}),
+        ...(type === 'target' && custom
           ? {
               target: {
                 goalName: goalName.trim(),
@@ -84,6 +95,7 @@ export function OpenAccountDialog({
       if (isApiError(e)) {
         setErrors({
           plan: e.fieldErrors.thriftPlanId?.join(' '),
+          targetPlan: e.fieldErrors.targetPlanId?.join(' '),
           goalName: e.fieldErrors['target.goalName']?.join(' '),
           targetAmount: e.fieldErrors['target.targetAmount']?.join(' '),
           targetDate: e.fieldErrors['target.targetDate']?.join(' '),
@@ -155,9 +167,39 @@ export function OpenAccountDialog({
           </>
         ) : type === 'target' ? (
           <>
+            {hasTargetPlans && (
+              <Select
+                label="Target savings plan"
+                value={targetChoice}
+                onChange={(e) => setTargetChoice(e.target.value)}
+                error={errors.targetPlan}
+              >
+                <option value="">Choose…</option>
+                {targetPlans.data?.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {formatNaira(p.targetAmount)} by {formatDate(p.targetDate)}
+                  </option>
+                ))}
+                <option value="custom">Custom goal: the customer’s own target</option>
+              </Select>
+            )}
+            {targetPlan && (
+              <p className="text-ink-2 text-sm">
+                The member pays {formatNaira(targetPlan.contributionAmount)}{' '}
+                {targetPlan.frequency === 'weekly' ? 'every week' : 'every month'} to save{' '}
+                {formatNaira(targetPlan.targetAmount)} by {formatDate(targetPlan.targetDate)}.
+                Members who join late pay what they missed.
+                {targetPlan.payout === 'package' &&
+                  ` They collect a package: ${targetPlan.packageItems.join(', ')}.`}
+              </p>
+            )}
+          </>
+        ) : null}
+        {type === 'target' && custom ? (
+          <>
             <p className="text-ink-2 text-sm">
-              For a customer saving towards something, like school fees or a new freezer. A customer
-              can have several goals, each with its own account.
+              For a customer saving towards something of their own, like school fees or a new
+              freezer. A customer can have several goals, each with its own account.
             </p>
             <TextInput
               label="What is the customer saving for?"
@@ -187,11 +229,11 @@ export function OpenAccountDialog({
               onChange={(e) => setLock(e.target.checked)}
             />
           </>
-        ) : (
+        ) : type === 'savings' ? (
           <p className="text-ink-2 text-sm">
             Savings take deposits and withdrawals at the counter. One savings account per customer.
           </p>
-        )}
+        ) : null}
       </div>
     </Dialog>
   )

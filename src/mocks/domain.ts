@@ -9,7 +9,7 @@ import {
   weekday,
   type Calendar,
 } from '@/lib/loans'
-import { seasonDates } from '@/lib/thrift'
+import { scheduleDates, seasonDates } from '@/lib/thrift'
 import { formatNaira, kobo, ZERO, type Kobo } from '@/lib/money'
 import type {
   Account,
@@ -23,6 +23,7 @@ import type {
   SavingsTarget,
   SeasonProgress,
   SmsTemplateKey,
+  TargetPlan,
   TodayItem,
   Transaction,
   TransactionChannel,
@@ -404,8 +405,94 @@ export function thriftCycle(account: Account, today: string = todayIso()) {
   }
 }
 
+/** A target savings plan: the payment dates, and the target they add up to. */
+export const targetPlanDates = (p: TargetPlan) =>
+  scheduleDates(p.startDate, p.targetDate, p.frequency)
+export const targetOfPlan = (p: TargetPlan) =>
+  kobo(p.contributionAmount * targetPlanDates(p).length)
+
+/** A member's goal on a target plan (services/target_plans.goal_for on the server). */
+export function goalForPlan(p: TargetPlan, keep?: SavingsTarget | null): SavingsTarget {
+  const locked = !p.earlyWithdrawalAllowed
+  return {
+    goalName: p.name,
+    targetAmount: targetOfPlan(p),
+    targetDate: p.targetDate,
+    lockUntilReached: locked,
+    lockUntilDate: locked && p.payout === 'package',
+    ...(keep?.collectedRef ? { collectedRef: keep.collectedRef } : {}),
+  }
+}
+
+export const targetPlanOf = (account: Account): TargetPlan | undefined =>
+  account.type === 'target' ? db().targetPlans.find((p) => p.id === account.productId) : undefined
+
+/** Where a target plan member stands, shaped like a seasonal thrift member. */
+export function targetSeasonOf(account: Account, today: string = todayIso()) {
+  const plan = targetPlanOf(account)
+  if (!plan) return null
+  const target = targetOfPlan(plan)
+  const ref = account.target?.collectedRef
+  const collected = ref
+    ? db().transactions.some(
+        (t) => t.accountId === account.id && t.reference === ref && t.status === 'posted',
+      )
+    : today >= plan.targetDate &&
+      account.balance <= 0 &&
+      db().transactions.some(
+        (t) =>
+          t.accountId === account.id &&
+          t.status === 'posted' &&
+          t.type === 'withdrawal' &&
+          toIsoDate(new Date(t.createdAt)) >= plan.targetDate,
+      )
+  const amountPaid = collected ? kobo(0) : kobo(Math.max(0, account.balance))
+  const dueSoFar = targetPlanDates(plan).filter((d) => d <= today).length
+  const expected = kobo(Math.min(target, plan.contributionAmount * dueSoFar))
+  const behind = collected ? kobo(0) : kobo(Math.max(0, expected - amountPaid))
+  const complete = target > 0 && amountPaid >= target
+  const season: SeasonProgress = {
+    amountPaid,
+    target,
+    expected,
+    behind,
+    status: collected ? 'collected' : complete ? 'paid_up' : behind > 0 ? 'behind' : 'on_track',
+    collectionDate: plan.targetDate,
+    collectionOpen: today >= plan.targetDate,
+    payout: plan.payout,
+    packageItems: plan.packageItems,
+  }
+  return { plan, collected, complete, season }
+}
+
+/** Why money can't leave a target savings account now, or null if it can. */
+export function targetLockProblem(account: Account): string | null {
+  const t = account.target
+  if (!t || todayIso() >= t.targetDate) return null
+  if (t.lockUntilDate)
+    return `This account is locked until ${formatDate(t.targetDate)}, when members of ${t.goalName} collect.`
+  if (!t.lockUntilReached || account.balance >= t.targetAmount) return null
+  return `This account is locked until the goal "${t.goalName}" is reached (${formatNaira(t.targetAmount)}) or ${formatDate(t.targetDate)}.`
+}
+
+/** Why this target plan member can't collect their package now, or null if they can. */
+export function targetPackageProblem(account: Account): string | null {
+  const t = targetSeasonOf(account)
+  if (!t || t.plan.payout !== 'package')
+    return 'Only members of a target plan with a package collect one.'
+  if (account.status !== 'active') return `Account ${account.accountNumber} is ${account.status}.`
+  if (t.collected)
+    return `${account.customerName} has already collected the ${t.plan.name} package.`
+  if (!t.season.collectionOpen)
+    return `Packages are collected from ${formatDate(t.plan.targetDate)}.`
+  if (!t.complete)
+    return `${account.customerName} has saved ${formatNaira(t.season.amountPaid)} of ${formatNaira(t.season.target)}. Collect the remaining ${formatNaira(kobo(t.season.target - t.season.amountPaid))} first, or refund what was saved.`
+  return null
+}
+
 /** The seasonal figures for a reply, or null for a rotating plan. */
 export function seasonOf(account: Account): SeasonProgress | null {
+  if (account.type === 'target') return targetSeasonOf(account)?.season ?? null
   if (account.type !== 'thrift') return null
   const c = thriftCycle(account)
   if (!c.seasonal) return null
@@ -548,14 +635,8 @@ export function transferProblem(
   if (amount <= 0) return ['amount', 'Enter an amount greater than ₦0.']
   if (amount > from.balance)
     return ['amount', `The balance of ${from.accountNumber} is only ${formatNaira(from.balance)}.`]
-  if (from.target?.lockUntilReached) {
-    const reached = from.balance >= from.target.targetAmount
-    if (!reached && todayIso() < from.target.targetDate)
-      return [
-        'fromAccountId',
-        `This account is locked until the goal "${from.target.goalName}" is reached or ${formatDate(from.target.targetDate)}.`,
-      ]
-  }
+  const locked = targetLockProblem(from)
+  if (locked) return ['fromAccountId', locked]
   const thrift = thriftWithdrawalProblem(from)
   if (thrift) return ['fromAccountId', thrift]
   if (to.type === 'loan') {
@@ -778,6 +859,7 @@ export function openAccount(
   type: 'savings' | 'target' | 'thrift',
   thriftPlanId: string | null,
   target: SavingsTarget | null = null,
+  targetPlanId: string | null = null,
 ): Account {
   const data = db()
   const customer = data.customers.find((c) => c.id === customerId)
@@ -790,6 +872,15 @@ export function openAccount(
       `The ${plan.name} season has ended. Set the next season's dates on the plan before members join.`,
       'thriftPlanId',
     )
+  const targetPlan =
+    type === 'target' && targetPlanId
+      ? data.targetPlans.find((p) => p.id === targetPlanId)
+      : undefined
+  if (targetPlan && todayIso() >= targetPlan.targetDate)
+    throw new DomainError(
+      `${targetPlan.name} has reached its target date. Set new dates on the plan before members join.`,
+      'targetPlanId',
+    )
   const account: Account = {
     id: newId(),
     accountNumber: nextAccountNumber(
@@ -801,7 +892,7 @@ export function openAccount(
     customerName: `${customer.firstName} ${customer.lastName}`,
     branchId: customer.branchId,
     officerId: customer.officerId,
-    productId: plan?.id ?? null,
+    productId: plan?.id ?? targetPlan?.id ?? null,
     // A target account is named after the goal, so it reads well in lists.
     productName: type === 'target' ? (target?.goalName ?? null) : (plan?.name ?? null),
     status: 'active',

@@ -1,18 +1,22 @@
 import { delay, http, HttpResponse } from 'msw'
 import { todayIso } from '@/lib/dates'
-import { formatNaira, kobo, naira, toDecimal } from '@/lib/money'
-import { seasonLength } from '@/lib/thrift'
-import type { CommissionRule, SavingsTarget, ThriftPlan } from '@/types'
+import { formatNaira, kobo, naira, toDecimal, type Kobo } from '@/lib/money'
+import { scheduleDates, seasonLength } from '@/lib/thrift'
+import type { CommissionRule, SavingsTarget, TargetPlan, ThriftPlan } from '@/types'
 import { commit, db } from '../db'
 import {
   audit,
   DomainError,
+  goalForPlan,
   newId,
   openAccount,
   packageProblem,
   post,
   requestApproval,
   seasonOf,
+  targetOfPlan,
+  targetPackageProblem,
+  targetPlanOf,
   sendTemplateSms,
   thriftCycle,
 } from '../domain'
@@ -95,6 +99,36 @@ export const accountHandlers = [
     if (found.error) return found.error
     const { staff, account } = found
     if (!can(staff, 'transactions.post')) return forbidden()
+    if (account.type === 'target') {
+      const tp = targetPlanOf(account)
+      const problem = targetPackageProblem(account)
+      if (problem || !tp) return badRequest(problem ?? 'This account is not on a target plan.')
+      const target = targetOfPlan(tp)
+      if (account.balance > target)
+        return badRequest(
+          `${account.customerName} has ${formatNaira(kobo(account.balance - target))} more than the package costs. Give that back as a withdrawal first, then mark the package collected.`,
+        )
+      const txn = post({
+        account,
+        type: 'withdrawal',
+        direction: 'debit',
+        amount: account.balance,
+        channel: 'counter',
+        postedBy: staff,
+        paymentMethod: null,
+        narration: `Collected the ${tp.name} package`,
+      })
+      account.target = { ...account.target!, collectedRef: txn.reference }
+      commit()
+      audit(
+        staff,
+        'account.collect_package',
+        'account',
+        account.id,
+        `${account.customerName} collected the ${tp.name} package (${account.accountNumber}, ${txn.reference})`,
+      )
+      return HttpResponse.json(out.accountDetail(account, seasonOf(account)))
+    }
     const problem = packageProblem(account)
     if (problem) return badRequest(problem)
     const cycle = thriftCycle(account)
@@ -141,6 +175,7 @@ export const accountHandlers = [
       customerId: string
       type: string
       thriftPlanId: string | null
+      targetPlanId?: string | null
       target?: {
         goalName?: unknown
         targetAmount?: unknown
@@ -172,6 +207,13 @@ export const accountHandlers = [
         return validationError({
           type: [`This customer already has savings account ${existing.accountNumber}.`],
         })
+    } else if (body.type === 'target' && body.targetPlanId) {
+      const tp = db().targetPlans.find((p) => p.id === body.targetPlanId)
+      if (!tp || tp.status !== 'active')
+        return validationError({
+          targetPlanId: ['Choose an active target savings plan, or a custom goal.'],
+        })
+      target = goalForPlan(tp)
     } else if (body.type === 'target') {
       const errors: Record<string, string[]> = {}
       const goalName = typeof body.target?.goalName === 'string' ? body.target.goalName.trim() : ''
@@ -199,7 +241,13 @@ export const accountHandlers = [
         return validationError({ thriftPlanId: ['Choose an active thrift plan.'] })
     }
     try {
-      const account = openAccount(customer.id, body.type, body.thriftPlanId ?? null, target)
+      const account = openAccount(
+        customer.id,
+        body.type,
+        body.thriftPlanId ?? null,
+        target,
+        body.type === 'target' ? (body.targetPlanId ?? null) : null,
+      )
       audit(
         staff,
         'account.open',
@@ -404,6 +452,190 @@ export const accountHandlers = [
     commit()
     audit(staff, 'thrift_plan.update', 'thrift_plan', plan.id, `Updated thrift plan ${plan.name}`)
     return HttpResponse.json(out.thriftPlan(plan))
+  }),
+]
+
+// ── Target savings plans (views/products.py on the server) ──────────────
+
+const targetPlanJson = (p: TargetPlan) => out.targetPlan(withTotals(p))
+
+/** The plan with its payment count and target worked out, as the server sends it. */
+function withTotals(p: TargetPlan): TargetPlan {
+  const contributions = scheduleDates(p.startDate, p.targetDate, p.frequency).length
+  return { ...p, contributions, targetAmount: kobo(p.contributionAmount * contributions) }
+}
+
+function validateTargetPlan(
+  body: Record<string, unknown>,
+  existing: TargetPlan | null,
+): { errors: Record<string, string[]> } | { plan: Omit<TargetPlan, 'id'> } {
+  const pick = (k: keyof TargetPlan) =>
+    k in body ? body[k] : existing ? (existing[k] as unknown) : undefined
+  const errors: Record<string, string[]> = {}
+  const name = typeof pick('name') === 'string' ? (pick('name') as string).trim() : ''
+  if (!name) errors.name = ['Enter a plan name members will recognise, like "Food Savings 2027".']
+  else if (name.length > 60) errors.name = ['Keep the plan name under 60 characters.']
+  else if (
+    db().targetPlans.some(
+      (p) => p.name.toLowerCase() === name.toLowerCase() && p.id !== existing?.id,
+    )
+  )
+    errors.name = ['Another target plan already has this name.']
+  const frequency = pick('frequency')
+  if (frequency !== 'weekly' && frequency !== 'monthly')
+    errors.frequency = ['Choose weekly or monthly.']
+  const rawAmount = pick('contributionAmount')
+  const amount = typeof rawAmount === 'number' ? (rawAmount as Kobo) : parseMoney(rawAmount)
+  if (!amount) errors.contributionAmount = ['Enter how much members pay each time.']
+  else if (amount < naira(50)) errors.contributionAmount = ['The smallest payment is ₦50.']
+  const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  const start = isDate(pick('startDate')) ? (pick('startDate') as string) : null
+  const end = isDate(pick('targetDate')) ? (pick('targetDate') as string) : null
+  if (!start) errors.startDate = ['Enter the date the first payment is due.']
+  if (!end) errors.targetDate = ['Enter the date members reach the target.']
+  else if (start && end <= start)
+    errors.targetDate = ['The target date must be after the start date.']
+  else if ((!existing || existing.targetDate !== end) && end <= todayIso())
+    errors.targetDate = ['The target date must be in the future.']
+  else if (
+    start &&
+    (frequency === 'weekly' || frequency === 'monthly') &&
+    scheduleDates(start, end, frequency).length === 0
+  )
+    errors.targetDate = ['The plan needs at least one payment before the target date.']
+  const payout = pick('payout') ?? 'cash'
+  if (payout !== 'cash' && payout !== 'package') errors.payout = ['Choose cash or a package.']
+  const rawItems = pick('packageItems')
+  const items = (Array.isArray(rawItems) ? rawItems : [])
+    .map((i) => String(i).trim())
+    .filter(Boolean)
+  if (payout === 'package' && !items.length)
+    errors.packageItems = ['List what is in the package, one item per line.']
+  const status = pick('status') ?? 'active'
+  if (status !== 'active' && status !== 'retired') errors.status = ['Choose active or retired.']
+  if (Object.keys(errors).length) return { errors }
+  return {
+    plan: withTotals({
+      id: '',
+      name,
+      frequency: frequency as TargetPlan['frequency'],
+      contributionAmount: amount!,
+      startDate: start!,
+      targetDate: end!,
+      contributions: 0,
+      targetAmount: kobo(0),
+      payout: payout as TargetPlan['payout'],
+      packageItems: payout === 'package' ? items : [],
+      earlyWithdrawalAllowed: Boolean(pick('earlyWithdrawalAllowed')),
+      status: status as TargetPlan['status'],
+    }),
+  }
+}
+
+export const targetPlanHandlers = [
+  http.get(api('/target-plans/'), async ({ request }) => {
+    await delay()
+    const staff = authenticate(request)
+    if (staff instanceof Response) return staff
+    if (!can(staff, 'thrift_plans.view')) return forbidden()
+    let rows = [...db().targetPlans].sort((a, b) => a.name.localeCompare(b.name))
+    const status = param(request, 'status')
+    if (status) rows = rows.filter((p) => p.status === status)
+    return paginate(request, rows, targetPlanJson)
+  }),
+
+  http.post(api('/target-plans/'), async ({ request }) => {
+    await delay()
+    const staff = authenticate(request)
+    if (staff instanceof Response) return staff
+    if (!can(staff, 'thrift_plans.manage')) return forbidden()
+    const result = validateTargetPlan(await readBody(request), null)
+    if ('errors' in result) return validationError(result.errors)
+    const plan: TargetPlan = { ...result.plan, id: newId() }
+    db().targetPlans.push(plan)
+    commit()
+    audit(
+      staff,
+      'target_plan.create',
+      'target_plan',
+      plan.id,
+      `Created target savings plan ${plan.name}`,
+    )
+    return HttpResponse.json(targetPlanJson(plan), { status: 201 })
+  }),
+
+  http.patch(api('/target-plans/:id/'), async ({ request, params }) => {
+    await delay()
+    const staff = authenticate(request)
+    if (staff instanceof Response) return staff
+    if (!can(staff, 'thrift_plans.manage')) return forbidden()
+    const plan = db().targetPlans.find((p) => p.id === params.id)
+    if (!plan) return notFound()
+    const result = validateTargetPlan(await readBody(request), plan)
+    if ('errors' in result) return validationError(result.errors)
+    Object.assign(plan, result.plan, { id: plan.id })
+    // Members' goals follow the plan: its name, target, date and lock.
+    for (const a of db().accounts)
+      if (a.type === 'target' && a.productId === plan.id) {
+        a.target = goalForPlan(plan, a.target)
+        a.productName = plan.name
+      }
+    commit()
+    audit(
+      staff,
+      'target_plan.update',
+      'target_plan',
+      plan.id,
+      `Updated target savings plan ${plan.name}`,
+    )
+    return HttpResponse.json(targetPlanJson(plan))
+  }),
+
+  http.get(api('/target-plans/:id/members/'), async ({ request, params }) => {
+    await delay()
+    const staff = authenticate(request)
+    if (staff instanceof Response) return staff
+    if (!can(staff, 'thrift_plans.view')) return forbidden()
+    const plan = db().targetPlans.find((p) => p.id === params.id)
+    if (!plan) return notFound()
+    const counts = { paid_up: 0, on_track: 0, behind: 0, collected: 0 }
+    let saved = 0
+    const members = db()
+      .accounts.filter(
+        (a) =>
+          a.type === 'target' &&
+          a.productId === plan.id &&
+          a.status !== 'closed' &&
+          inScope(staff, a),
+      )
+      .sort((a, b) => a.customerName.localeCompare(b.customerName))
+      .map((a) => {
+        const season = seasonOf(a)!
+        counts[season.status]++
+        saved += season.amountPaid
+        const customer = db().customers.find((c) => c.id === a.customerId)
+        return {
+          account_id: a.id,
+          account_number: a.accountNumber,
+          customer_id: a.customerId,
+          customer_name: a.customerName,
+          phone: customer?.phone ?? '',
+          balance: toDecimal(a.balance),
+          status: a.status,
+          season: out.season(season),
+        }
+      })
+    return HttpResponse.json({
+      plan: targetPlanJson(plan),
+      target: toDecimal(targetOfPlan(plan)),
+      members,
+      totals: {
+        ...counts,
+        members: members.length,
+        saved: toDecimal(kobo(saved)),
+        packages: counts.paid_up + counts.on_track + counts.collected,
+      },
+    })
   }),
 ]
 

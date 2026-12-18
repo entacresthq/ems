@@ -32,7 +32,8 @@ export function goalProgress(target: SavingsTarget, balance: Kobo, today: string
   const daysLeft = daysBetween(today, target.targetDate)
   const overdue = !reached && daysLeft < 0
   const percent = Math.min(100, Math.round((saved / target.targetAmount) * 1000) / 10)
-  const locked = target.lockUntilReached && !reached && daysLeft > 0
+  const locked =
+    daysLeft > 0 && ((target.lockUntilReached && !reached) || target.lockUntilDate === true)
   const open = !reached && daysLeft > 0
   const per = (days: number) =>
     open ? kobo(Math.ceil(remaining / Math.max(1, Math.ceil(daysLeft / days)))) : null

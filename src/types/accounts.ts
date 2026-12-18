@@ -21,6 +21,10 @@ export interface SavingsTarget {
   targetDate: IsoDate
   /** When on, money can't be withdrawn until the goal is reached or the target date has passed. */
   lockUntilReached: boolean
+  /** Target plans with a package: locked until the target date, even once reached. */
+  lockUntilDate?: boolean
+  /** Target plans: the transaction that recorded the package as collected. */
+  collectedRef?: string
 }
 
 export interface Account {
@@ -32,7 +36,7 @@ export interface Account {
   customerName: string
   branchId: Id
   officerId: Id
-  /** Thrift plan or loan product; null for plain savings. */
+  /** Thrift plan, target savings plan or loan product; null for plain savings and custom goals. */
   productId: Id | null
   productName: string | null
   status: AccountStatus
@@ -43,7 +47,7 @@ export interface Account {
   lastTransactionAt: IsoDateTime | null
   /** Only on target savings accounts. */
   target: SavingsTarget | null
-  /** Seasonal thrift accounts, on the account's own page only. */
+  /** Seasonal thrift and target plan accounts, on the account's own page only. */
   season?: SeasonProgress | null
 }
 

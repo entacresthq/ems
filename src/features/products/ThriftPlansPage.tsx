@@ -9,16 +9,17 @@ import { Checkbox, Select, TextArea, TextInput } from '@/components/form/inputs'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
-import { Money, ProgressBar } from '@/components/ui/display'
+import { Money } from '@/components/ui/display'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Badge, StatusBadge } from '@/components/ui/StatusBadge'
+import { StatusBadge } from '@/components/ui/StatusBadge'
 import { useToast } from '@/components/ui/Toast'
 import { useCurrentUser } from '@/features/auth/AuthProvider'
 import { formatDate, todayIso } from '@/lib/dates'
 import { formatNaira, kobo, naira, type Kobo } from '@/lib/money'
 import { hasPermission } from '@/lib/permissions'
-import { SEASON_STATUS_LABELS, SEASON_STATUS_TONES, seasonLength } from '@/lib/thrift'
+import { seasonLength } from '@/lib/thrift'
 import type { CommissionRule, ThriftPlan, ThriftPlanInput } from '@/types'
+import { PlanMembersDialog } from './PlanMembersDialog'
 
 const FREQUENCY_LABELS = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' } as const
 const PERIOD_WORDS = { daily: 'days', weekly: 'weeks', monthly: 'months' } as const
@@ -452,103 +453,17 @@ function SeasonDialog({ plan, onClose }: { plan: ThriftPlan; onClose: () => void
     queryKey: thriftPlanKeys.members(plan.id),
     queryFn: () => thriftPlansApi.members(plan.id),
   })
-  const data = query.data
-  const package_ = plan.payout === 'package'
   return (
-    <Dialog
-      open
+    <PlanMembersDialog
+      name={plan.name}
+      collectionDate={plan.collectionDate!}
+      target={kobo(plan.contributionAmount * plan.cycleLength)}
+      payout={plan.payout}
+      packageItems={plan.packageItems}
+      data={query.data}
+      error={query.error}
+      emptyText="Nobody has joined yet. Open a thrift account on this plan for each member."
       onClose={onClose}
-      size="lg"
-      title={`${plan.name} members`}
-      description={`Collection from ${formatDate(plan.collectionDate!)}. Each member saves ${formatNaira(
-        kobo(plan.contributionAmount * plan.cycleLength),
-      )}.`}
-      footer={<Button onClick={onClose}>Close</Button>}
-    >
-      {query.error ? (
-        <Alert tone="danger">The members could not be loaded. Close this and try again.</Alert>
-      ) : !data ? (
-        <p className="text-ink-2 text-sm">Loading members…</p>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-[1fr_1fr_1fr_1.5fr]">
-            {[
-              [package_ ? 'Packages to prepare' : 'Members to pay', data.totals.packages],
-              ['Paid up', data.totals.paidUp],
-              ['Behind', data.totals.behind],
-              ['Saved so far', formatNaira(data.totals.saved)],
-            ].map(([label, value]) => (
-              <div key={String(label)} className="border-rule min-w-0 rounded border px-3 py-2">
-                <dt className="text-ink-2 text-xs">{label}</dt>
-                <dd className="tabular text-lg font-semibold">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {package_ && plan.packageItems.length > 0 && (
-            <p className="text-ink-2 text-sm">
-              <span className="text-ink font-medium">Each package: </span>
-              {plan.packageItems.join(', ')}.
-            </p>
-          )}
-          {data.members.length === 0 ? (
-            <p className="text-ink-2 text-sm">
-              Nobody has joined yet. Open a thrift account on this plan for each member.
-            </p>
-          ) : (
-            <table className="w-full text-sm">
-              <caption className="sr-only">Members of {plan.name}</caption>
-              <thead>
-                <tr className="text-ink-2 border-rule border-b text-left text-xs">
-                  <th className="py-2 font-medium">Member</th>
-                  <th className="py-2 font-medium">Paid</th>
-                  <th className="py-2 text-right font-medium">Behind</th>
-                  <th className="py-2 text-right font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.members.map((m) => (
-                  <tr key={m.accountId} className="border-rule border-b last:border-0">
-                    <td className="py-2">
-                      <span className="font-medium">{m.customerName}</span>
-                      <span className="text-ink-2 block font-mono text-xs">{m.accountNumber}</span>
-                    </td>
-                    <td className="w-40 py-2">
-                      {m.season?.status === 'collected' ? (
-                        <span className="text-ink-2 text-xs">
-                          {data.plan.payout === 'package' ? 'Package collected' : 'Paid out'}
-                        </span>
-                      ) : (
-                        m.season && (
-                          <>
-                            <ProgressBar
-                              value={m.season.amountPaid}
-                              max={m.season.target}
-                              label={`${m.customerName} has paid`}
-                            />
-                            <span className="tabular text-ink-2 text-xs">
-                              {formatNaira(m.season.amountPaid)}
-                            </span>
-                          </>
-                        )
-                      )}
-                    </td>
-                    <td className="tabular py-2 text-right">
-                      {m.season && m.season.behind > 0 ? formatNaira(m.season.behind) : '—'}
-                    </td>
-                    <td className="py-2 text-right">
-                      {m.season && (
-                        <Badge tone={SEASON_STATUS_TONES[m.season.status]}>
-                          {SEASON_STATUS_LABELS[m.season.status]}
-                        </Badge>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
-    </Dialog>
+    />
   )
 }

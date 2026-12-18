@@ -13,6 +13,7 @@ import type {
   Loan,
   Remittance,
   SeasonProgress,
+  TargetPlan,
   ThriftPlan,
   TodayItem,
   Transaction,
@@ -102,6 +103,7 @@ export const out = {
       },
       ['largeWithdrawalThreshold'],
     ),
+  targetPlan: (p: TargetPlan) => serialize(p, ['contributionAmount', 'targetAmount']),
   thriftPlan: (p: ThriftPlan) =>
     serialize(
       {

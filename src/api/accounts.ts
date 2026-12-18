@@ -22,7 +22,9 @@ export const accountsApi = {
     customerId: Id
     type: 'savings' | 'target' | 'thrift'
     thriftPlanId: Id | null
-    /** Target savings only. */
+    /** Target savings on a plan. */
+    targetPlanId?: Id | null
+    /** Target savings with a custom goal. */
     target?: SavingsTarget
   }): Promise<Account> {
     const { target, ...rest } = body

@@ -97,6 +97,30 @@ export interface LoanProduct {
 /** The code is assigned by the server. */
 export type ThriftPlanInput = Omit<ThriftPlan, 'id' | 'code'>
 
+/**
+ * A target savings plan: members pay a fixed amount every week or month from the start date,
+ * towards a target reached by the target date (food savings collected in December, school fees
+ * in September). They get the money, or a package of goods, from the target date.
+ */
+export interface TargetPlan {
+  id: Id
+  name: string
+  frequency: 'weekly' | 'monthly'
+  contributionAmount: Kobo
+  startDate: IsoDate
+  targetDate: IsoDate
+  /** Payments from the start date before the target date (worked out by the server). */
+  contributions: number
+  /** Contribution × contributions. */
+  targetAmount: Kobo
+  payout: ThriftPayout
+  packageItems: string[]
+  earlyWithdrawalAllowed: boolean
+  status: 'active' | 'retired'
+}
+
+export type TargetPlanInput = Omit<TargetPlan, 'id' | 'contributions' | 'targetAmount'>
+
 export type SeasonStatus = 'on_track' | 'behind' | 'paid_up' | 'collected'
 
 /** Where a member of a seasonal plan stands. Progress is counted by amount paid. */
@@ -125,8 +149,9 @@ export interface SeasonMember {
   season: SeasonProgress | null
 }
 
-export interface SeasonSummary {
-  plan: ThriftPlan
+/** Everyone on a seasonal thrift plan or a target savings plan, and where each stands. */
+export interface SeasonSummary<P = ThriftPlan> {
+  plan: P
   target: Kobo
   members: SeasonMember[]
   totals: {

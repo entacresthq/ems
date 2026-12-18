@@ -207,8 +207,18 @@ function AccountView({ account: a }: { account: Account }) {
         </div>
       </header>
 
-      {a.target && <GoalPanel account={a} target={a.target} />}
-      {season && <SeasonPanel season={season} />}
+      {/* A target plan member's progress shows like a season; a custom goal has its own panel. */}
+      {a.target && !season && <GoalPanel account={a} target={a.target} />}
+      {season && (
+        <SeasonPanel
+          season={season}
+          title={a.type === 'target' ? `Target plan: ${a.productName}` : 'This season'}
+          paidWord={a.type === 'target' ? 'Saved' : 'Paid'}
+          collectedNote={
+            a.type === 'target' ? '' : ' New contributions count towards the next season.'
+          }
+        />
+      )}
 
       {a.type === 'loan' && loan.data && (
         <Panel title="Loan summary" className="mb-6">
@@ -286,26 +296,35 @@ function AccountView({ account: a }: { account: Account }) {
   )
 }
 
-function SeasonPanel({ season: s }: { season: NonNullable<Account['season']> }) {
+function SeasonPanel({
+  season: s,
+  title,
+  paidWord,
+  collectedNote,
+}: {
+  season: NonNullable<Account['season']>
+  title: string
+  paidWord: string
+  collectedNote: string
+}) {
   return (
-    <Panel title="This season" className="mb-6">
+    <Panel title={title} className="mb-6">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           {s.status === 'collected' ? (
             <span>
-              {s.payout === 'package' ? 'Package collected' : 'Paid out'} this season. New
-              contributions count towards the next season.
+              {s.payout === 'package' ? 'Package collected' : 'Paid out'}.{collectedNote}
             </span>
           ) : (
             <span>
-              Paid <strong className="tabular">{formatNaira(s.amountPaid)}</strong> of{' '}
+              {paidWord} <strong className="tabular">{formatNaira(s.amountPaid)}</strong> of{' '}
               <span className="tabular">{formatNaira(s.target)}</span>
             </span>
           )}
           <Badge tone={SEASON_STATUS_TONES[s.status]}>{SEASON_STATUS_LABELS[s.status]}</Badge>
         </div>
         {s.status !== 'collected' && (
-          <ProgressBar value={s.amountPaid} max={s.target} label="Paid this season" />
+          <ProgressBar value={s.amountPaid} max={s.target} label={`${paidWord} so far`} />
         )}
         {s.status !== 'collected' && (
           <DescriptionList

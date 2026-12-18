@@ -90,6 +90,7 @@ function migrateOtherRecords(data: MockDb): void {
   settings.loanEligibility ??= structuredClone(DEFAULT_LOAN_ELIGIBILITY)
   grantTransactionEditing(data)
   for (const raw of data.accounts as unknown as Legacy[]) raw.target ??= null
+  data.targetPlans ??= []
   for (const raw of data.customers as unknown as Legacy[]) migrateGuarantors(raw.guarantors)
   for (const raw of data.loans as unknown as Legacy[]) migrateGuarantors(raw.guarantors)
 }

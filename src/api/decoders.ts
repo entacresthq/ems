@@ -19,6 +19,7 @@ import type {
   Remittance,
   SeasonProgress,
   SeasonSummary,
+  TargetPlan,
   ThriftPlan,
   Transaction,
 } from '@/types'
@@ -43,7 +44,14 @@ export const decode = {
       'behind',
     ]),
   seasonSummary: (w: WireSeasonSummary): SeasonSummary => ({
+    ...decode.members(w),
     plan: decode.thriftPlan(w.plan),
+  }),
+  targetSummary: (w: WireSeasonSummary<WireTargetPlan>): SeasonSummary<TargetPlan> => ({
+    ...decode.members(w),
+    plan: decode.targetPlan(w.plan),
+  }),
+  members: (w: WireSeasonSummary<unknown>) => ({
     target: money(w.target),
     totals: { ...w.totals, saved: money(w.totals.saved) },
     members: w.members.map((m) => ({
@@ -110,6 +118,11 @@ export const decode = {
       ),
     }
   },
+  targetPlan: (w: WireTargetPlan): TargetPlan => ({
+    ...w,
+    contributionAmount: money(w.contributionAmount),
+    targetAmount: money(w.targetAmount),
+  }),
   thriftPlan: (w: WireThriftPlan): ThriftPlan => ({
     ...w,
     contributionAmount: money(w.contributionAmount),
@@ -163,8 +176,12 @@ export type WireSeason = Omit<SeasonProgress, 'amountPaid' | 'target' | 'expecte
   expected: string
   behind: string
 }
-export type WireSeasonSummary = {
-  plan: WireThriftPlan
+export type WireTargetPlan = Omit<TargetPlan, 'contributionAmount' | 'targetAmount'> & {
+  contributionAmount: string
+  targetAmount: string
+}
+export type WireSeasonSummary<P = WireThriftPlan> = {
+  plan: P
   target: string
   members: (Omit<SeasonSummary['members'][number], 'balance' | 'season'> & {
     balance: string

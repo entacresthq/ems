@@ -34,6 +34,8 @@ export interface PortalAccount {
     /** Seasonal plans only (missing from older servers). */
     season?: PortalSeason | null
   } | null
+  /** Target savings on a plan (missing from older servers). */
+  season?: PortalSeason | null
 }
 
 /** A seasonal plan: everyone saves towards one collection date. Money as decimal strings. */

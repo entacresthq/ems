@@ -32,6 +32,10 @@ export const ThriftPlansPage = page(
   () => import('@/features/products/ThriftPlansPage'),
   'ThriftPlansPage',
 )
+export const TargetPlansPage = page(
+  () => import('@/features/products/TargetPlansPage'),
+  'TargetPlansPage',
+)
 export const RemittancePage = page(
   () => import('@/features/remittance/RemittancePage'),
   'RemittancePage',

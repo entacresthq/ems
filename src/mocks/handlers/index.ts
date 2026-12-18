@@ -1,4 +1,4 @@
-import { accountHandlers } from './accounts'
+import { accountHandlers, targetPlanHandlers } from './accounts'
 import { adminHandlers } from './admin'
 import { authHandlers } from './auth'
 import { customerHandlers } from './customers'
@@ -15,6 +15,7 @@ export const handlers = [
   ...organisationHandlers,
   ...customerHandlers,
   ...accountHandlers,
+  ...targetPlanHandlers,
   ...loanHandlers,
   ...fieldHandlers,
   ...operationHandlers,

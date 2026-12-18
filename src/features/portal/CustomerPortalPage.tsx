@@ -338,7 +338,8 @@ function AccountCard({ account: a }: { account: PortalAccount }) {
           <Progress value={a.thrift.paid} max={a.thrift.length} label="Thrift cycle" />
         </div>
       )}
-      {a.target && (
+      {a.season && <SeasonProgress season={a.season} target />}
+      {a.target && !a.season && (
         <div className="mt-3 text-sm">
           <p className="text-ink-2">
             Saving for {a.target.goalName}: {money(a.target.targetAmount)} by{' '}
@@ -581,11 +582,12 @@ function Transactions({
 }
 
 /** A seasonal member's progress towards the collection date, in plain words. */
-function SeasonProgress({ season: s }: { season: PortalSeason }) {
+function SeasonProgress({ season: s, target = false }: { season: PortalSeason; target?: boolean }) {
   const what = s.payout === 'package' ? 'your package' : 'your money'
+  const period = target ? '' : ' this season'
   const message =
     s.status === 'collected'
-      ? `You have collected ${what} for this season. Thank you!`
+      ? `You have collected ${what}${period}. Thank you!`
       : s.status === 'paid_up'
         ? s.collectionOpen
           ? `You have paid in full. Come and collect ${what}.`
@@ -596,9 +598,14 @@ function SeasonProgress({ season: s }: { season: PortalSeason }) {
   return (
     <div className="mt-3 text-sm">
       <p className="text-ink-2">
-        Paid {money(s.amountPaid)} of {money(s.target)} this season
+        {target ? 'Saved' : 'Paid'} {money(s.amountPaid)} of {money(s.target)}
+        {period}
       </p>
-      <Progress value={Number(s.amountPaid)} max={Number(s.target)} label="Paid this season" />
+      <Progress
+        value={Number(s.amountPaid)}
+        max={Number(s.target)}
+        label={target ? 'Saved so far' : 'Paid this season'}
+      />
       <p className={s.status === 'behind' ? 'text-brick mt-2 font-medium' : 'mt-2'}>{message}</p>
       {s.payout === 'package' && s.packageItems.length > 0 && s.status !== 'collected' && (
         <div className="mt-2">

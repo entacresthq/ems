@@ -9,12 +9,20 @@ import { addDays, addMonths } from './loans'
 export function seasonDates(
   p: Pick<ThriftPlan, 'frequency' | 'seasonStart' | 'collectionDate'>,
 ): IsoDate[] {
-  if (!p.seasonStart || !p.collectionDate) return []
+  return scheduleDates(p.seasonStart, p.collectionDate, p.frequency)
+}
+
+/** Payment dates from `start`, every week or month, before `end`. Also used by target plans. */
+export function scheduleDates(
+  start: IsoDate | null,
+  end: IsoDate | null,
+  frequency: 'daily' | 'weekly' | 'monthly',
+): IsoDate[] {
+  if (!start || !end) return []
   const out: IsoDate[] = []
   for (let i = 0; i <= 400; i++) {
-    const d =
-      p.frequency === 'monthly' ? addMonths(p.seasonStart, i) : addDays(p.seasonStart, 7 * i)
-    if (d >= p.collectionDate) break
+    const d = frequency === 'monthly' ? addMonths(start, i) : addDays(start, 7 * i)
+    if (d >= end) break
     out.push(d)
   }
   return out
