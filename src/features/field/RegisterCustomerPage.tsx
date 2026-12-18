@@ -176,7 +176,7 @@ export function RegisterCustomerPage() {
         label="Phone number"
         type="tel"
         inputMode="tel"
-        hint="SMS receipts go to this number."
+        hint="The customer uses this number to open their customer link."
         error={errors.phone?.message}
         {...register('phone')}
       />

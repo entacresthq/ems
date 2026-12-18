@@ -24,6 +24,7 @@ import {
 import { formatDate, formatDateTime } from '@/lib/dates'
 import { chargeFor, NO_CHARGES } from '@/lib/charges'
 import { ACTIVITY_WINDOW_DAYS, DEFAULT_LOAN_ELIGIBILITY } from '@/lib/eligibility'
+import { SMS_READY } from '@/lib/features'
 import { formatNaira, kobo, type Kobo } from '@/lib/money'
 import { PERMISSION_GROUPS, PERMISSION_LABELS } from '@/lib/permissionCatalogue'
 import { hasPermission } from '@/lib/permissions'
@@ -57,7 +58,7 @@ export function SettingsPage() {
     { value: 'charges', label: 'Transaction charges' },
     { value: 'lending', label: 'Loan eligibility' },
     { value: 'accounts', label: 'Account numbers' },
-    { value: 'sms', label: 'SMS messages' },
+    { value: 'sms', label: SMS_READY ? 'SMS messages' : 'SMS messages (coming soon)' },
     ...(hasPermission(user, 'staff.permissions')
       ? [{ value: 'roles' as const, label: 'What each role allows' }]
       : []),
@@ -124,7 +125,11 @@ export function SettingsPage() {
           ) : tab === 'accounts' ? (
             <AccountNumberForm s={query.data} />
           ) : tab === 'sms' ? (
-            <SmsForm s={query.data} />
+            SMS_READY ? (
+              <SmsForm s={query.data} />
+            ) : (
+              <SmsComingSoon />
+            )
           ) : (
             <RolesForm s={query.data} />
           )}
@@ -230,14 +235,16 @@ function BusinessForm({ s }: { s: BusinessSettings }) {
           onChange={set('registrationNumber')}
           error={errors.registrationNumber}
         />
-        <TextInput
-          label="SMS sender ID"
-          value={v.smsSenderId}
-          maxLength={11}
-          onChange={set('smsSenderId')}
-          error={errors.smsSenderId}
-          hint="The name customers see on SMS. Up to 11 letters or numbers, registered with your SMS provider."
-        />
+        {SMS_READY && (
+          <TextInput
+            label="SMS sender ID"
+            value={v.smsSenderId}
+            maxLength={11}
+            onChange={set('smsSenderId')}
+            error={errors.smsSenderId}
+            hint="The name customers see on SMS. Up to 11 letters or numbers, registered with your SMS provider."
+          />
+        )}
       </div>
       <SaveBar
         busy={busy}
@@ -870,6 +877,18 @@ const SAMPLE: Record<string, string> = {
   '{code}': '123456',
   '{plan_name}': 'Food Savings Family 2026',
   '{link}': 'ems.entacrest.com/c/8fK2qLm',
+}
+
+function SmsComingSoon() {
+  return (
+    <Panel title="SMS messages">
+      <Alert tone="info" title="Coming soon">
+        Text messages to customers, such as payment receipts and reminders, are coming soon. Until
+        then, send each customer their customer link (from their page under Customers). It shows
+        their balance and every payment and transaction on their account.
+      </Alert>
+    </Panel>
+  )
 }
 
 function SmsForm({ s }: { s: BusinessSettings }) {

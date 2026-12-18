@@ -17,6 +17,7 @@ import { Button, ButtonLink } from '@/components/ui/Button'
 import { SegmentedControl } from '@/components/ui/Tabs'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { cn } from '@/lib/cn'
+import { SMS_READY } from '@/lib/features'
 import { formatTime, todayIso } from '@/lib/dates'
 import { amountSizeClass, formatNaira, kobo, type Kobo } from '@/lib/money'
 import { formatPhone, maskPhone } from '@/lib/phone'
@@ -453,8 +454,12 @@ function CollectFlow({ customer, options }: { customer: Customer; options: Optio
           <dd className="font-mono">{option.account.accountNumber}</dd>
           <dt className="text-ink-2">Paid by</dt>
           <dd>{method === 'cash' ? 'Cash' : 'Transfer'}</dd>
-          <dt className="text-ink-2">Receipt to</dt>
-          <dd>{maskPhone(customer.phone)} by SMS</dd>
+          {SMS_READY && (
+            <>
+              <dt className="text-ink-2">Receipt to</dt>
+              <dd>{maskPhone(customer.phone)} by SMS</dd>
+            </>
+          )}
         </dl>
       </section>
       <p
@@ -536,9 +541,11 @@ function Receipt({ entryKey }: { entryKey: string }) {
           <p className="mt-1 font-mono text-sm">{entry.reference}</p>
           <p className="mt-3 flex items-center gap-2">
             <MessageSquareText className="size-5 shrink-0" aria-hidden />
-            {entry.smsStatus === 'sent'
-              ? `SMS receipt sent to ${entry.phoneHint}`
-              : 'The SMS receipt is queued and will be sent shortly.'}
+            {!SMS_READY
+              ? 'The customer can see it on their customer link.'
+              : entry.smsStatus === 'sent'
+                ? `SMS receipt sent to ${entry.phoneHint}`
+                : 'The SMS receipt is queued and will be sent shortly.'}
           </p>
         </section>
       )}
@@ -548,8 +555,9 @@ function Receipt({ entryKey }: { entryKey: string }) {
             <CloudOff className="text-ochre size-6" aria-hidden /> {amount} saved on this phone
           </p>
           <p className="mt-2">
-            It will upload by itself when you have network. The customer gets their SMS receipt
-            then. Keep the cash safe as usual.
+            It will upload by itself when you have network.
+            {SMS_READY ? ' The customer gets their SMS receipt then.' : ''} Keep the cash safe as
+            usual.
           </p>
           <Button
             className="mt-3"

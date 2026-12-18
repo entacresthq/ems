@@ -251,7 +251,7 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
 
         <Section
           title="Contact and identity"
-          description="The phone number receives SMS receipts for every collection."
+          description="Customers use the last 4 digits of their phone number to open their customer link."
         >
           <TextInput
             label="Phone number"

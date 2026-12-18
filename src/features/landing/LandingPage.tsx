@@ -249,7 +249,7 @@ function FieldApp() {
   const points = [
     'Today’s customers, grouped by area, with what each one owes',
     'Records collections with or without network, and syncs when it returns',
-    'A text receipt to the customer for every collection',
+    'Each collection shows at once on the customer’s own private link',
     'Registers new thrift customers on the spot, for approval at the office',
     'Opens behind a 6-digit PIN, and can be installed on any Android phone',
   ]

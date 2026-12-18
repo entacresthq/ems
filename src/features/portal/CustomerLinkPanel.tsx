@@ -9,6 +9,7 @@ import { Panel } from '@/components/ui/display'
 import { useToast } from '@/components/ui/Toast'
 import { useCurrentUser } from '@/features/auth/AuthProvider'
 import { config } from '@/config'
+import { SMS_READY } from '@/lib/features'
 import { hasPermission } from '@/lib/permissions'
 import { formatPhone } from '@/lib/phone'
 import type { Customer } from '@/types'
@@ -70,6 +71,7 @@ export function CustomerLinkPanel({ customer }: { customer: Customer }) {
         <p className="text-ink-2">
           {customer.firstName} can see their savings, thrift, loans and transactions with this link,
           after entering the last 4 digits of their phone number.
+          {SMS_READY ? '' : ' Copy it and send it to them on WhatsApp.'}
         </p>
         {link.isPending ? (
           <p className="text-ink-3">Loading…</p>
@@ -89,15 +91,17 @@ export function CustomerLinkPanel({ customer }: { customer: Customer }) {
           >
             Copy
           </Button>
-          <Button
-            size="sm"
-            icon={<MessageSquare className="size-4" aria-hidden />}
-            onClick={() => void send()}
-            loading={busy === 'send'}
-            disabled={!link.data}
-          >
-            Send by SMS
-          </Button>
+          {SMS_READY && (
+            <Button
+              size="sm"
+              icon={<MessageSquare className="size-4" aria-hidden />}
+              onClick={() => void send()}
+              loading={busy === 'send'}
+              disabled={!link.data}
+            >
+              Send by SMS
+            </Button>
+          )}
           {hasPermission(user, 'customers.edit') && (
             <Button
               size="sm"

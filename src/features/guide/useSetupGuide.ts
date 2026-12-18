@@ -5,6 +5,7 @@ import { loanProductsApi } from '@/api/loans'
 import { staffApi } from '@/api/staff'
 import { thriftPlansApi } from '@/api/thriftPlans'
 import { useCurrentUser } from '@/features/auth/AuthProvider'
+import { SMS_READY } from '@/lib/features'
 import { hasPermission } from '@/lib/permissions'
 import { GUIDE_STEPS, type AutoCheck, type GuideStep, type StepId } from './steps'
 
@@ -69,7 +70,9 @@ export function useSetupGuide() {
   const user = useCurrentUser()
   const key = `ems.setup-guide.${user.business?.id ?? 'local'}`
   const saved = useSyncExternalStore(subscribe, () => read(key))
-  const steps = GUIDE_STEPS.filter((s) => hasPermission(user, s.permission))
+  const steps = GUIDE_STEPS.filter(
+    (s) => (SMS_READY || s.id !== 'sms') && hasPermission(user, s.permission),
+  )
   const wants = (check: AutoCheck) => steps.some((s) => s.auto === check)
 
   const fresh = { staleTime: 0, retry: false } as const

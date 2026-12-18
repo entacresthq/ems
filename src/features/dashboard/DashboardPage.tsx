@@ -464,7 +464,7 @@ function AdminDashboard({ d }: { d: Dashboard }) {
           {
             to: '/settings',
             title: 'Settings',
-            body: 'Business details, working days, holidays, SMS messages and limits.',
+            body: 'Business details, working days, holidays and limits.',
           },
           {
             to: '/staff',

@@ -52,13 +52,13 @@ describe('setup guide', () => {
     const guide = (
       await screen.findByRole('heading', { name: 'Get EMS ready for your business' })
     ).closest('section')!
-    expect(await within(guide).findByText('4 of 11 done')).toBeInTheDocument()
+    expect(await within(guide).findByText('4 of 10 done')).toBeInTheDocument()
 
     await user.click(within(guide).getByRole('link', { name: /Next: Check your business details/ }))
     expect(router.state.location.pathname).toBe('/settings')
     expect(router.state.location.search).toContain('section=business')
     const coach = await screen.findByRole('complementary', { name: 'Setup guide' })
-    expect(within(coach).getByText('Step 1 of 11 · Your business')).toBeInTheDocument()
+    expect(within(coach).getByText('Step 1 of 10 · Your business')).toBeInTheDocument()
     expect(await screen.findByLabelText('Registered name')).toBeInTheDocument()
 
     await user.click(within(coach).getByRole('button', { name: 'Mark as checked' }))
@@ -76,7 +76,7 @@ describe('setup guide', () => {
     const again = (
       await screen.findByRole('heading', { name: 'Get EMS ready for your business' })
     ).closest('section')!
-    expect(await within(again).findByText('5 of 11 done')).toBeInTheDocument()
+    expect(await within(again).findByText('5 of 10 done')).toBeInTheDocument()
     await user.click(within(again).getByRole('button', { name: 'Hide guide' }))
     expect(screen.queryByText('Get EMS ready for your business')).not.toBeInTheDocument()
 
