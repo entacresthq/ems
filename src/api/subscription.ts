@@ -133,6 +133,14 @@ export interface SignupRequest {
   password: string
 }
 
+/** A sign-up waiting for the code emailed to the owner. Nothing is created until it's entered. */
+export interface SignupVerification {
+  verificationId: string
+  destinationHint: string
+  resendAfter: number
+  expiresIn: number
+}
+
 export const signupApi = {
   offer: async (): Promise<SignupOffer> => {
     const raw = await api.get<Omit<SignupOffer, 'plans'> & { plans: Wire<Plan, 'monthlyPrice'>[] }>(
@@ -146,8 +154,16 @@ export const signupApi = {
       query: { slug },
       auth: false,
     }),
+  /** Step 1: checks the form and emails a 6-digit code. */
   signup: (input: SignupRequest) =>
-    api.post<{ id: string; trialEndsAt: string | null }>('/signup/', input, {
-      auth: false,
-    }),
+    api.post<SignupVerification>('/signup/', input, { auth: false }),
+  resendCode: (verificationId: string) =>
+    api.post<SignupVerification>('/signup/resend/', { verificationId }, { auth: false }),
+  /** Step 2: the right code creates the business. */
+  verify: (verificationId: string, code: string) =>
+    api.post<{ id: string; trialEndsAt: string | null }>(
+      '/signup/verify/',
+      { verificationId, code },
+      { auth: false },
+    ),
 }

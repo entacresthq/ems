@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isApiError } from '@/api/client'
-import { signupApi, type SignupRequest } from '@/api/subscription'
-import { PasswordInput, TextInput } from '@/components/form/inputs'
+import { signupApi, type SignupRequest, type SignupVerification } from '@/api/subscription'
+import { OtpInput, PasswordInput, TextInput } from '@/components/form/inputs'
 import { ErrorState, LoadingState } from '@/components/states'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -23,6 +23,10 @@ export function SignupScreen() {
     trialEndsAt: string | null
     email: string
   } | null>(null)
+  const [pending, setPending] = useState<{
+    verification: SignupVerification
+    email: string
+  } | null>(null)
 
   return (
     <div className="bg-paper min-h-dvh">
@@ -37,7 +41,19 @@ export function SignupScreen() {
         ) : done ? (
           <Ready {...done} />
         ) : (
-          <SignupForm plans={offer.data.plans} trialDays={offer.data.trialDays} onDone={setDone} />
+          <>
+            {pending && (
+              <ConfirmEmail {...pending} onDone={setDone} onBack={() => setPending(null)} />
+            )}
+            {/* Kept while the code is checked, so "Change your details" keeps what was typed. */}
+            <div hidden={!!pending}>
+              <SignupForm
+                plans={offer.data.plans}
+                trialDays={offer.data.trialDays}
+                onCodeSent={setPending}
+              />
+            </div>
+          </>
         )}
       </div>
     </div>
@@ -50,14 +66,12 @@ function Ready({ trialEndsAt, email }: { trialEndsAt: string | null; email: stri
       <h1 className="text-ink text-xl font-semibold">Your EMS is ready</h1>
       <div className="mt-4 flex flex-col gap-4 text-sm">
         <p>
-          Sign in as <strong>{email}</strong> with the password you chose. A 6-digit code is sent to
-          your mobile number each time.
+          Sign in as <strong>{email}</strong> with the password you chose.
           {trialEndsAt && <> Your free trial runs until {formatDate(trialEndsAt)}.</>}
         </p>
         <p className="text-ink-2">
-          Next, set up your thrift plans and register your customers. Branches and staff can come
-          later: until you add them, customers are registered at head office and you look after them
-          yourself.
+          Once you sign in, a short setup guide on your dashboard walks you through getting your
+          business ready, step by step.
         </p>
         <div>
           <Link
@@ -68,6 +82,121 @@ function Ready({ trialEndsAt, email }: { trialEndsAt: string | null; email: stri
           </Link>
         </div>
       </div>
+    </main>
+  )
+}
+
+/** Step 2 of sign-up: the owner proves the email is theirs before the business is created. */
+function ConfirmEmail({
+  verification,
+  email,
+  onDone,
+  onBack,
+}: {
+  verification: SignupVerification
+  email: string
+  onDone: (done: { trialEndsAt: string | null; email: string }) => void
+  onBack: () => void
+}) {
+  const [current, setCurrent] = useState(verification)
+  const [code, setCode] = useState('')
+  const [codeError, setCodeError] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [resendIn, setResendIn] = useState(verification.resendAfter)
+  const [resending, setResending] = useState(false)
+  const [resent, setResent] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setResendIn((s) => Math.max(0, s - 1)), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setFormError(null)
+    setResent(false)
+    if (!/^\d{6}$/.test(code.trim())) {
+      setCodeError('Enter the 6-digit code.')
+      return
+    }
+    setCodeError(null)
+    setBusy(true)
+    try {
+      const result = await signupApi.verify(current.verificationId, code.trim())
+      onDone({ trialEndsAt: result.trialEndsAt, email })
+    } catch (err) {
+      if (!isApiError(err)) setFormError('That didn’t go through. Try again.')
+      else if (err.fieldErrors.code) setCodeError(err.fieldErrors.code.join(' '))
+      else {
+        const fields = Object.values(err.fieldErrors).flat()
+        setFormError(
+          fields.length ? `${fields.join(' ')} Change your details and try again.` : err.message,
+        )
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resend = async () => {
+    setResending(true)
+    setFormError(null)
+    try {
+      const next = await signupApi.resendCode(current.verificationId)
+      setCurrent(next)
+      setResendIn(next.resendAfter)
+      setResent(true)
+    } catch (err) {
+      setFormError(isApiError(err) ? err.message : 'Couldn’t send a new code. Try again.')
+    } finally {
+      setResending(false)
+    }
+  }
+
+  return (
+    <main className="border-rule bg-surface max-w-xl rounded border p-6 sm:p-8">
+      <h1 className="text-ink text-xl font-semibold">Confirm your email</h1>
+      <p className="text-ink-2 mt-2 text-sm">
+        We sent a 6-digit code to{' '}
+        <span className="text-ink font-medium whitespace-nowrap">{current.destinationHint}</span>.
+        Enter it to create your business. It expires in {Math.round(current.expiresIn / 60)}{' '}
+        minutes. If you can’t see it, check your spam folder.
+      </p>
+      <form onSubmit={submit} noValidate className="mt-6 flex flex-col gap-4">
+        {formError && <Alert tone="danger">{formError}</Alert>}
+        {resent && !formError && <Alert tone="success">A new code is on its way.</Alert>}
+        <OtpInput
+          label="Code"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          error={codeError ?? undefined}
+          autoFocus
+        />
+        <div>
+          <Button type="submit" variant="primary" size="lg" loading={busy} loadingLabel="Checking…">
+            Confirm and create my business
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <button
+            type="button"
+            onClick={onBack}
+            className="text-ink font-medium underline underline-offset-2"
+          >
+            Change your details
+          </button>
+          {resendIn > 0 ? (
+            <span className="text-ink-3 tabular" aria-live="polite">
+              Send a new code in {resendIn}s
+            </span>
+          ) : (
+            <Button size="sm" variant="ghost" onClick={resend} loading={resending}>
+              Send a new code
+            </Button>
+          )}
+        </div>
+      </form>
     </main>
   )
 }
@@ -86,11 +215,11 @@ function suggestSlug(name: string) {
 function SignupForm({
   plans,
   trialDays,
-  onDone,
+  onCodeSent,
 }: {
   plans: Parameters<typeof PlanPicker>[0]['plans']
   trialDays: number
-  onDone: (done: { trialEndsAt: string | null; email: string }) => void
+  onCodeSent: (pending: { verification: SignupVerification; email: string }) => void
 }) {
   const [form, setForm] = useState<SignupRequest>({
     plan: plans[1]?.code ?? plans[0]?.code ?? '',
@@ -143,11 +272,8 @@ function SignupForm({
     if (Object.keys(local).length) return
     setBusy(true)
     try {
-      const result = await signupApi.signup(form)
-      onDone({
-        trialEndsAt: result.trialEndsAt,
-        email: form.email.trim().toLowerCase(),
-      })
+      const verification = await signupApi.signup(form)
+      onCodeSent({ verification, email: form.email.trim().toLowerCase() })
     } catch (err) {
       if (isApiError(err))
         setErrors({
