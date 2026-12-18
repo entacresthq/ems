@@ -3,7 +3,7 @@ import { useFieldArray, useForm, type Path } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Plus, Trash2 } from 'lucide-react'
 import { applyServerErrors } from '@/api/forms'
 import { customerKeys, customersApi } from '@/api/customers'
 import { ImageUpload } from '@/components/form/ImageUpload'
@@ -60,6 +60,57 @@ function Section({
   )
 }
 
+/**
+ * Details only some customers need (a loan, photos), folded away so a customer who only saves
+ * can be added with the essentials. Opens by itself when it holds data or an error.
+ */
+function MoreDetails({
+  id,
+  title,
+  description,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string
+  title: string
+  description: string
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="border-rule border-b">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={id}
+        className="hover:bg-surface flex w-full items-start justify-between gap-4 py-5 text-left"
+      >
+        <span>
+          <span className="block text-base font-semibold">
+            {title} <span className="text-ink-2 font-normal">(optional)</span>
+          </span>
+          <span className="text-ink-2 mt-1 block text-sm">{description}</span>
+        </span>
+        <span className="text-ink flex shrink-0 items-center gap-1 text-sm font-medium">
+          {open ? 'Hide' : 'Add'}
+          <ChevronDown
+            className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`}
+            aria-hidden
+          />
+        </span>
+      </button>
+      {open && (
+        <div id={id} className="[&>section:last-child]:border-b-0">
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function CustomerForm({ customer }: { customer: Customer | null }) {
   const editing = customer !== null
   const user = useCurrentUser()
@@ -96,6 +147,32 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
   const branchId = watch('branchId')
   const officers = useOfficers(branchId || null, Boolean(branchId))
   const areas = scope.branches.find((b) => b.id === branchId)?.areas ?? []
+  const activeOfficers = officers.data?.filter((o) => o.status === 'active') ?? []
+
+  // Loan details and photos are folded away unless the customer already has some.
+  const hasLoanDetails = Boolean(
+    customer && (customer.bvn || customer.nextOfKin?.fullName || customer.guarantors.length > 0),
+  )
+  const [loanOpen, setLoanOpen] = useState(hasLoanDetails)
+  const [photosOpen, setPhotosOpen] = useState(
+    Boolean(customer?.photoUrl || customer?.signatureUrl),
+  )
+  const loanErrors = Boolean(errors.bvn || errors.nextOfKin || errors.guarantors)
+  useEffect(() => {
+    if (loanErrors) setLoanOpen(true)
+  }, [loanErrors])
+  // One branch, no areas and one officer: nothing to choose, so show a line instead of boxes.
+  const [assignOpen, setAssignOpen] = useState(false)
+  const officerId = watch('officerId')
+  const simpleAssignment =
+    !editing &&
+    !assignOpen &&
+    scope.branches.length === 1 &&
+    areas.length === 0 &&
+    activeOfficers.length === 1 &&
+    officerId === activeOfficers[0]!.id &&
+    !errors.branchId &&
+    !errors.officerId
 
   // With one branch or one officer to choose from, choose it.
   useEffect(() => {
@@ -250,7 +327,7 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
         </Section>
 
         <Section
-          title="Contact and identity"
+          title="Contact"
           description="Customers use the last 4 digits of their phone number to open their customer link."
         >
           <TextInput
@@ -276,21 +353,15 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
             error={err('email')}
             {...register('email')}
           />
-          <TextInput
-            label="BVN"
-            optional
-            inputMode="numeric"
-            maxLength={11}
-            hint="11 digits. Needed before the customer can take a loan."
-            className="font-mono"
-            error={err('bvn')}
-            {...register('bvn')}
-          />
         </Section>
 
         <Section
           title="Address and assignment"
-          description="The area decides where the customer appears on the officer's daily route."
+          description={
+            areas.length > 0
+              ? "The area decides where the customer appears on the officer's daily route."
+              : undefined
+          }
         >
           <TextInput
             label="Home or shop address"
@@ -298,221 +369,267 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
             error={err('address')}
             {...register('address')}
           />
-          {scope.canSwitch && !editing ? (
-            <Select
-              label="Branch"
-              error={err('branchId')}
-              {...register('branchId', { onChange: () => setValue('area', '') })}
-              value={branchId}
-            >
-              <option value="">Choose…</option>
-              {scope.branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
+          {simpleAssignment ? (
+            <p className="text-ink-2 text-sm sm:col-span-2">
+              Registered at <span className="text-ink font-medium">{scope.branches[0]!.name}</span>,
+              looked after by{' '}
+              <span className="text-ink font-medium">{activeOfficers[0]!.name}</span>.{' '}
+              <button
+                type="button"
+                className="text-ink font-medium underline underline-offset-2"
+                onClick={() => setAssignOpen(true)}
+              >
+                Change
+              </button>
+            </p>
+          ) : (
+            <>
+              {scope.canSwitch && !editing ? (
+                <Select
+                  label="Branch"
+                  error={err('branchId')}
+                  {...register('branchId', { onChange: () => setValue('area', '') })}
+                  value={branchId}
+                >
+                  <option value="">Choose…</option>
+                  {scope.branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <TextInput
+                  label="Branch"
+                  value={
+                    scope.branches.find((b) => b.id === branchId)?.name ??
+                    customer?.branchName ??
+                    user.branchName ??
+                    ''
+                  }
+                  disabled
+                  readOnly
+                />
+              )}
+              <Select
+                label="Collection area"
+                error={err('area')}
+                disabled={!branchId || areas.length === 0}
+                optional={Boolean(branchId) && areas.length === 0}
+                hint={
+                  branchId && areas.length === 0
+                    ? 'This branch has no collection areas. Add them under Administration → Branches.'
+                    : undefined
+                }
+                {...register('area')}
+              >
+                <option value="">
+                  {!branchId ? 'Choose a branch first' : areas.length ? 'Choose…' : 'No areas'}
                 </option>
-              ))}
-            </Select>
-          ) : (
-            <TextInput
-              label="Branch"
-              value={
-                scope.branches.find((b) => b.id === branchId)?.name ??
-                customer?.branchName ??
-                user.branchName ??
-                ''
-              }
-              disabled
-              readOnly
-            />
-          )}
-          <Select
-            label="Collection area"
-            error={err('area')}
-            disabled={!branchId || areas.length === 0}
-            optional={Boolean(branchId) && areas.length === 0}
-            hint={
-              branchId && areas.length === 0
-                ? 'This branch has no collection areas. Add them under Administration → Branches.'
-                : undefined
-            }
-            {...register('area')}
-          >
-            <option value="">
-              {!branchId ? 'Choose a branch first' : areas.length ? 'Choose…' : 'No areas'}
-            </option>
-            {areas.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </Select>
-          {editing ? (
-            <TextInput
-              label="Account officer"
-              value={customer.officerName}
-              disabled
-              readOnly
-              hint="Use “Reassign officer” on the customer page to change this."
-            />
-          ) : (
-            <Select
-              label="Account officer"
-              error={err('officerId')}
-              disabled={!branchId || officers.isPending}
-              {...register('officerId')}
-              value={watch('officerId')}
-            >
-              <option value="">{officers.isPending ? 'Loading officers…' : 'Choose…'}</option>
-              {officers.data
-                ?.filter((o) => o.status === 'active')
-                .map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
+                {areas.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
                   </option>
                 ))}
-            </Select>
+              </Select>
+              {editing ? (
+                <TextInput
+                  label="Account officer"
+                  value={customer.officerName}
+                  disabled
+                  readOnly
+                  hint="Use “Reassign officer” on the customer page to change this."
+                />
+              ) : (
+                <Select
+                  label="Account officer"
+                  error={err('officerId')}
+                  disabled={!branchId || officers.isPending}
+                  {...register('officerId')}
+                  value={watch('officerId')}
+                >
+                  <option value="">{officers.isPending ? 'Loading officers…' : 'Choose…'}</option>
+                  {officers.data
+                    ?.filter((o) => o.status === 'active')
+                    .map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </>
           )}
         </Section>
 
-        <Section title="Next of kin" description="Optional, but needed before a loan.">
-          <TextInput
-            label="Full name"
-            optional
-            error={err('nextOfKin.fullName')}
-            {...register('nextOfKin.fullName')}
-          />
-          <TextInput
-            label="Relationship"
-            optional
-            placeholder="e.g. Spouse"
-            error={err('nextOfKin.relationship')}
-            {...register('nextOfKin.relationship')}
-          />
-          <TextInput
-            label="Phone number"
-            optional
-            type="tel"
-            inputMode="tel"
-            error={err('nextOfKin.phone')}
-            {...register('nextOfKin.phone')}
-          />
-          <TextInput
-            label="Address"
-            optional
-            error={err('nextOfKin.address')}
-            {...register('nextOfKin.address')}
-          />
-        </Section>
-
-        <Section
-          title="Guarantors"
-          description="People who agree to repay if the customer can't. Up to three."
+        <MoreDetails
+          id="loan-details"
+          title="Loan details"
+          description="BVN, next of kin and guarantors. Only needed before the customer takes a loan. Skip this for savings, thrift and target savings."
+          open={loanOpen}
+          onToggle={() => setLoanOpen((o) => !o)}
         >
-          <div className="flex flex-col gap-4 sm:col-span-2">
-            {guarantors.fields.length === 0 && (
-              <p className="text-ink-2 text-sm">No guarantors yet.</p>
-            )}
-            {guarantors.fields.map((field, i) => (
-              <fieldset
-                key={field.rowKey}
-                className="border-rule bg-surface grid gap-4 rounded border p-4 sm:grid-cols-2"
-              >
-                <legend className="px-1 text-sm font-semibold">Guarantor {i + 1}</legend>
-                <TextInput
-                  label="Full name"
-                  error={err(`guarantors.${i}.fullName`)}
-                  {...register(`guarantors.${i}.fullName`)}
-                />
-                <TextInput
-                  label="Phone number"
-                  type="tel"
-                  inputMode="tel"
-                  error={err(`guarantors.${i}.phone`)}
-                  {...register(`guarantors.${i}.phone`)}
-                />
-                <TextInput
-                  label="Address"
-                  containerClassName="sm:col-span-2"
-                  error={err(`guarantors.${i}.address`)}
-                  {...register(`guarantors.${i}.address`)}
-                />
-                <TextInput
-                  label="Relationship to customer"
-                  optional
-                  {...register(`guarantors.${i}.relationship`)}
-                />
-                <TextInput
-                  label="Occupation"
-                  optional
-                  {...register(`guarantors.${i}.occupation`)}
-                />
-                <TextInput
-                  label="BVN"
-                  optional
-                  inputMode="numeric"
-                  maxLength={11}
-                  className="font-mono"
-                  error={err(`guarantors.${i}.bvn`)}
-                  {...register(`guarantors.${i}.bvn`)}
-                />
-                <ImageUpload
-                  label="Guarantor photo"
-                  hint="Face clearly visible."
-                  value={guarantorImages[field.rowKey]?.photo ?? null}
-                  onChange={(b) => setGuarantorImage(field.rowKey, 'photo', b)}
-                  currentUrl={customer?.guarantors.find((g) => g.id === field.id)?.photoUrl}
-                />
-                <ImageUpload
-                  label="Guarantor signature or thumbprint"
-                  shape="wide"
-                  value={guarantorImages[field.rowKey]?.signature ?? null}
-                  onChange={(b) => setGuarantorImage(field.rowKey, 'signature', b)}
-                  currentUrl={customer?.guarantors.find((g) => g.id === field.id)?.signatureUrl}
-                />
-                <div className="flex items-end justify-end sm:col-span-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-brick"
-                    icon={<Trash2 className="size-4" aria-hidden />}
-                    onClick={() => guarantors.remove(i)}
-                  >
-                    Remove guarantor {i + 1}
-                  </Button>
-                </div>
-              </fieldset>
-            ))}
-            {guarantors.fields.length < 3 && (
-              <Button
-                className="self-start"
-                icon={<Plus className="size-4" aria-hidden />}
-                onClick={() => guarantors.append(emptyGuarantor)}
-              >
-                Add guarantor
-              </Button>
-            )}
-          </div>
-        </Section>
+          <Section title="BVN" description="Needed before the customer can take a loan.">
+            <TextInput
+              label="BVN"
+              optional
+              inputMode="numeric"
+              maxLength={11}
+              hint="11 digits."
+              className="font-mono"
+              error={err('bvn')}
+              {...register('bvn')}
+            />
+          </Section>
 
-        <Section
+          <Section title="Next of kin" description="Needed before a loan.">
+            <TextInput
+              label="Full name"
+              optional
+              error={err('nextOfKin.fullName')}
+              {...register('nextOfKin.fullName')}
+            />
+            <TextInput
+              label="Relationship"
+              optional
+              placeholder="e.g. Spouse"
+              error={err('nextOfKin.relationship')}
+              {...register('nextOfKin.relationship')}
+            />
+            <TextInput
+              label="Phone number"
+              optional
+              type="tel"
+              inputMode="tel"
+              error={err('nextOfKin.phone')}
+              {...register('nextOfKin.phone')}
+            />
+            <TextInput
+              label="Address"
+              optional
+              error={err('nextOfKin.address')}
+              {...register('nextOfKin.address')}
+            />
+          </Section>
+
+          <Section
+            title="Guarantors"
+            description="People who agree to repay if the customer can't. Up to three."
+          >
+            <div className="flex flex-col gap-4 sm:col-span-2">
+              {guarantors.fields.length === 0 && (
+                <p className="text-ink-2 text-sm">No guarantors yet.</p>
+              )}
+              {guarantors.fields.map((field, i) => (
+                <fieldset
+                  key={field.rowKey}
+                  className="border-rule bg-surface grid gap-4 rounded border p-4 sm:grid-cols-2"
+                >
+                  <legend className="px-1 text-sm font-semibold">Guarantor {i + 1}</legend>
+                  <TextInput
+                    label="Full name"
+                    error={err(`guarantors.${i}.fullName`)}
+                    {...register(`guarantors.${i}.fullName`)}
+                  />
+                  <TextInput
+                    label="Phone number"
+                    type="tel"
+                    inputMode="tel"
+                    error={err(`guarantors.${i}.phone`)}
+                    {...register(`guarantors.${i}.phone`)}
+                  />
+                  <TextInput
+                    label="Address"
+                    containerClassName="sm:col-span-2"
+                    error={err(`guarantors.${i}.address`)}
+                    {...register(`guarantors.${i}.address`)}
+                  />
+                  <TextInput
+                    label="Relationship to customer"
+                    optional
+                    {...register(`guarantors.${i}.relationship`)}
+                  />
+                  <TextInput
+                    label="Occupation"
+                    optional
+                    {...register(`guarantors.${i}.occupation`)}
+                  />
+                  <TextInput
+                    label="BVN"
+                    optional
+                    inputMode="numeric"
+                    maxLength={11}
+                    className="font-mono"
+                    error={err(`guarantors.${i}.bvn`)}
+                    {...register(`guarantors.${i}.bvn`)}
+                  />
+                  <ImageUpload
+                    label="Guarantor photo"
+                    hint="Face clearly visible."
+                    value={guarantorImages[field.rowKey]?.photo ?? null}
+                    onChange={(b) => setGuarantorImage(field.rowKey, 'photo', b)}
+                    currentUrl={customer?.guarantors.find((g) => g.id === field.id)?.photoUrl}
+                  />
+                  <ImageUpload
+                    label="Guarantor signature or thumbprint"
+                    shape="wide"
+                    value={guarantorImages[field.rowKey]?.signature ?? null}
+                    onChange={(b) => setGuarantorImage(field.rowKey, 'signature', b)}
+                    currentUrl={customer?.guarantors.find((g) => g.id === field.id)?.signatureUrl}
+                  />
+                  <div className="flex items-end justify-end sm:col-span-2">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-brick"
+                      icon={<Trash2 className="size-4" aria-hidden />}
+                      onClick={() => guarantors.remove(i)}
+                    >
+                      Remove guarantor {i + 1}
+                    </Button>
+                  </div>
+                </fieldset>
+              ))}
+              {guarantors.fields.length < 3 && (
+                <Button
+                  className="self-start"
+                  icon={<Plus className="size-4" aria-hidden />}
+                  onClick={() => guarantors.append(emptyGuarantor)}
+                >
+                  Add guarantor
+                </Button>
+              )}
+            </div>
+          </Section>
+        </MoreDetails>
+
+        <MoreDetails
+          id="photo-signature"
           title="Photo and signature"
-          description="Photos are shrunk on this device before upload."
+          description="A passport photo and signature or thumbprint, to confirm who the customer is at the counter."
+          open={photosOpen}
+          onToggle={() => setPhotosOpen((o) => !o)}
         >
-          <ImageUpload
-            label="Passport photo"
-            value={photo}
-            onChange={setPhoto}
-            currentUrl={customer?.photoUrl}
-            hint="Face clearly visible, plain background."
-          />
-          <ImageUpload
-            label="Signature or thumbprint"
-            shape="wide"
-            value={signature}
-            onChange={setSignature}
-            currentUrl={customer?.signatureUrl}
-          />
-        </Section>
+          <Section
+            title="Photo and signature"
+            description="Photos are shrunk on this device before upload."
+          >
+            <ImageUpload
+              label="Passport photo"
+              value={photo}
+              onChange={setPhoto}
+              currentUrl={customer?.photoUrl}
+              hint="Face clearly visible, plain background."
+            />
+            <ImageUpload
+              label="Signature or thumbprint"
+              shape="wide"
+              value={signature}
+              onChange={setSignature}
+              currentUrl={customer?.signatureUrl}
+            />
+          </Section>
+        </MoreDetails>
 
         <div className="border-rule bg-paper/95 sticky bottom-0 -mx-4 mt-6 flex justify-end gap-2 border-t px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <ButtonLink to={editing ? `/customers/${customer.id}` : '/customers'}>Cancel</ButtonLink>
