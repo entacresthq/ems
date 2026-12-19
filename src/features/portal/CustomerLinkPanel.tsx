@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, MessageSquare, RotateCcw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Copy, MessageSquare, RotateCcw, Sparkles } from 'lucide-react'
 import { isApiError } from '@/api/client'
 import { customerLinkApi } from '@/api/portal'
 import { Button } from '@/components/ui/Button'
@@ -31,8 +32,17 @@ export function CustomerLinkPanel({ customer }: { customer: Customer }) {
     queryFn: () => customerLinkApi.get(customer.id),
     // The demo has no server to keep links on.
     enabled: !config.useMocks && customer.status !== 'pending_approval',
+    retry: (count, e) => !(isApiError(e) && e.code === 'upgrade_required') && count < 2,
   })
   if (config.useMocks || customer.status === 'pending_approval') return null
+  if (isApiError(link.error) && link.error.code === 'upgrade_required') {
+    return (
+      <UpgradeForLink
+        firstName={customer.firstName}
+        canUpgrade={hasPermission(user, 'settings.manage')}
+      />
+    )
+  }
 
   const copy = async () => {
     if (!link.data) return
@@ -135,6 +145,34 @@ export function CustomerLinkPanel({ customer }: { customer: Customer }) {
           shared with someone it shouldn’t have been. Then send them the new link.
         </p>
       </ConfirmDialog>
+    </Panel>
+  )
+}
+
+/** The plan doesn't include customer links: say what they'd get, and how to get it. */
+function UpgradeForLink({ firstName, canUpgrade }: { firstName: string; canUpgrade: boolean }) {
+  return (
+    <Panel title="Customer link">
+      <div className="flex flex-col gap-3 text-sm">
+        <p className="text-ink-2">
+          Give {firstName} a private link to check their own savings, payments and transactions on
+          their phone, without calling you.
+        </p>
+        <p className="text-ink-3">Customer links come with the Growth plan and above.</p>
+        {canUpgrade ? (
+          <div>
+            <Link
+              to="/subscription"
+              className="bg-ledger hover:bg-ledger-strong inline-flex items-center gap-2 rounded px-3 py-1.5 text-sm font-medium text-white"
+            >
+              <Sparkles className="size-4" aria-hidden />
+              Upgrade
+            </Link>
+          </div>
+        ) : (
+          <p className="text-ink-3">Ask your MD to upgrade your plan.</p>
+        )}
+      </div>
     </Panel>
   )
 }
