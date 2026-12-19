@@ -67,9 +67,16 @@ export interface CheckoutStarted {
 
 type Wire<T, K extends keyof T> = Omit<T, K> & { [P in K]: string }
 
+/**
+ * Selling points the server keeps but EMS doesn't show yet. "Your own domain" stays on
+ * Enterprise in the backend for when that plan's price goes up.
+ */
+const HIDDEN_FEATURES = new Set(['Your own domain'])
+
 const plan = (p: Wire<Plan, 'monthlyPrice'>): Plan => ({
   ...p,
   monthlyPrice: parseDecimal(p.monthlyPrice),
+  features: (p.features ?? []).filter((f) => !HIDDEN_FEATURES.has(f)),
 })
 
 export const decodePayment = (p: Wire<Payment, 'amount'>): Payment => ({
